@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "spec": {
+    "projection": "top_down_3_4",
+    "runtime_frame_size": [64, 64],
+    "sheet_grid": [2, 2],
+    "runtime_sheet_size": [128, 128],
+    "frames_per_sheet": 4,
+    "filter": "nearest",
+    "background": "transparent",
+    "light_direction": "upper_left"
+  },
+  "characters": [
+    {
+      "id": "calico",
+      "display_name": "三花貓",
+      "archetype": "敏捷近戰",
+      "sheets": {
+        "idle": { "path": "calico/idle.png", "fps": 6 },
+        "walk": { "path": "calico/walk.png", "fps": 10 },
+        "attack": { "path": "calico/attack.png", "fps": 12 }
+      }
+    },
+    {
+      "id": "white",
+      "display_name": "白貓",
+      "archetype": "坦克／輔助",
+      "sheets": {
+        "idle": { "path": "white/idle.png", "fps": 6 },
+        "walk": { "path": "white/walk.png", "fps": 10 },
+        "attack": { "path": "white/attack.png", "fps": 12 }
+      }
+    },
+    {
+      "id": "maid",
+      "display_name": "藍髮女僕",
+      "archetype": "遠程／冰系",
+      "sheets": {
+        "idle": { "path": "maid/idle.png", "fps": 6 },
+        "walk": { "path": "maid/walk.png", "fps": 10 },
+        "attack": { "path": "maid/attack.png", "fps": 12 }
+      }
+    }
+  ]
+}

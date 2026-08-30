@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "purpose": "high-detail art-direction references",
+  "runtime_ready": false,
+  "source_note": "Generated as original concepts using the supplied screenshot for broad composition and mood reference only.",
+  "boards": [
+    {
+      "id": "gameplay_screen_v1",
+      "path": "assets/concepts/gameplay-screen-v1.png",
+      "width": 1672,
+      "height": 941,
+      "role": "16:9 gameplay composition and lighting anchor"
+    },
+    {
+      "id": "environment_props_board_v1",
+      "path": "assets/concepts/environment-props-board-v1.png",
+      "width": 1536,
+      "height": 1024,
+      "role": "dungeon tiles, room pieces, props, traps, and pickups"
+    },
+    {
+      "id": "ui_kit_board_v1",
+      "path": "assets/concepts/ui-kit-board-v1.png",
+      "width": 1536,
+      "height": 1024,
+      "role": "status, minimap, inventory, upgrade cards, bars, and buttons"
+    },
+    {
+      "id": "combat_effects_items_board_v1",
+      "path": "assets/concepts/combat-effects-items-board-v1.png",
+      "width": 1536,
+      "height": 1024,
+      "role": "combat VFX, pickups, weapons, and ability icon directions"
+    },
+    {
+      "id": "enemy_roster_board_v1",
+      "path": "assets/concepts/enemy-roster-board-v1.png",
+      "width": 1536,
+      "height": 1024,
+      "role": "enemy silhouettes, action-pose references, and boss direction"
+    }
+  ]
+}
