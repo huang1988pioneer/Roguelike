@@ -30,6 +30,8 @@ for a before/after comparison.
 - enemies launch homing gold, violet, and cyan projectiles with impact damage,
   hit flashes, and floating damage numbers
 - character-specific Q skills with area damage and a visible cooldown indicator
+- eight live inventory slots with limited charges, tooltips, consumable buffs,
+  healing, currency, skill reset, and a damage-absorbing shield
 - companion auto-attacks, floating damage/reward numbers, collectible dungeon
   loot (including a generated treasure chest), upgrade intermissions, final
   Boss wave, generated victory/defeat emblems, restart, and Esc pause
@@ -72,6 +74,8 @@ Open the folder in Godot 4.7.x and press **Run Project**, or launch the local
 - `Esc` pauses or resumes the run
 - `R` restarts after defeat or victory
 - `G` opens the in-game concept gallery; `Esc` closes it
+- click or tap an inventory slot to consume an item; the `xN` badge shows its
+  remaining charges
 - Android/iOS builds expose an on-screen D-pad, attack button, pause button,
   and tappable character/skill controls
 
@@ -89,21 +93,21 @@ godot --headless --path . --export-release "Android"
 godot --headless --path . --export-release "iOS"
 ```
 
-The latest verified local build set is `dist/v1.0.1/`:
+The latest verified local build set is `dist/v1.0.2/`:
 
-- `dist/v1.0.1/Roguelike-v1.0.1-windows-x86_64.exe` — Windows PE32+ x86_64
+- `dist/v1.0.2/Roguelike-v1.0.2-windows-x86_64.exe` — Windows PE32+ x86_64
   executable with the project data embedded.
-- `dist/v1.0.1/Roguelike-v1.0.1-macos-universal.app` and
-  `Roguelike-v1.0.1-macos-universal.zip` — Universal (arm64 + x86_64) macOS
+- `dist/v1.0.2/Roguelike-v1.0.2-macos-universal.app` and
+  `Roguelike-v1.0.2-macos-universal.zip` — Universal (arm64 + x86_64) macOS
   app, ad-hoc signed for local testing. It is not Developer ID signed or
   notarized.
-- `dist/v1.0.1/Roguelike-v1.0.1-android.apk` — Android APK containing arm64
+- `dist/v1.0.2/Roguelike-v1.0.2-android.apk` — Android APK containing arm64
   and armeabi-v7a libraries. This local rebuild has no release keystore and
   is unsigned; sign it before device/distribution use.
-- `dist/v1.0.1/Roguelike-v1.0.1-ios-xcode-project.zip` — generated iOS
-  Xcode project, `Roguelike-v1.0.1-ios.pck`, and required frameworks. A signed IPA requires
+- `dist/v1.0.2/Roguelike-v1.0.2-ios-xcode-project.zip` — generated iOS
+  Xcode project, `Roguelike-v1.0.2-ios.pck`, and required frameworks. A signed IPA requires
   accepting the local Xcode license and supplying a real Apple Developer Team
   ID, provisioning profile, and signing identity; the current environment
   stopped at that Xcode archive step, so no installable IPA is claimed.
 
-`dist/v1.0.1/SHA256SUMS.txt` records checksums for the distributable files.
+`dist/v1.0.2/SHA256SUMS.txt` records checksums for the distributable files.

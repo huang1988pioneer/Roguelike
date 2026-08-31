@@ -117,6 +117,8 @@ var upgrade_claimed := false
 var companion_attack_timer := 0.8
 var loot_collected := 0
 var skill_cooldown := 0.0
+var shield_points := 0.0
+var inventory_charges: Array[int] = [3, 2, 2, 1, 2, 1, 1, 1]
 
 var health_bar: ProgressBar
 var health_text: Label
@@ -136,6 +138,8 @@ var party_health_bars: Array[ProgressBar] = []
 var party_resource_bars: Array[ProgressBar] = []
 var upgrade_buttons: Array[Button] = []
 var skill_buttons: Array[Button] = []
+var inventory_buttons: Array[Button] = []
+var inventory_count_labels: Array[Label] = []
 var touch_layer: CanvasLayer
 var touch_gameplay_controls: Control
 var touch_pause_button: Button
@@ -590,10 +594,18 @@ func _on_enemy_attack_requested(origin: Vector2, direction: Vector2, damage: flo
 func _on_enemy_projectile_hit(damage: float, impact_position: Vector2, variant: int) -> void:
 	if game_over or paused_by_user or awaiting_upgrade:
 		return
-	player.take_damage(damage)
+	var absorbed := minf(shield_points, damage)
+	shield_points -= absorbed
+	var remaining_damage := damage - absorbed
+	if absorbed > 0.0:
+		_spawn_floating_number(impact_position + Vector2(0.0, -42.0), "護盾 -%d" % int(round(absorbed)), Color("#8ae9ff"))
+		_show_toast("護盾吸收 %d 傷害" % int(round(absorbed)))
+	if remaining_damage > 0.0:
+		player.take_damage(remaining_damage)
 	var impact_character := "white" if variant == 0 else ("calico" if variant == 1 else "maid")
 	_spawn_attack_effect_for_character(impact_character, impact_position, Vector2.RIGHT, 48.0)
-	_spawn_floating_number(impact_position + Vector2(0.0, -22.0), "-%d" % int(round(damage)), Color("#ffb1b6"))
+	if remaining_damage > 0.0:
+		_spawn_floating_number(impact_position + Vector2(0.0, -22.0), "-%d" % int(round(remaining_damage)), Color("#ffb1b6"))
 
 func _clear_enemy_projectiles() -> void:
 	if not is_instance_valid(projectile_container):
@@ -653,6 +665,8 @@ func _restart_run() -> void:
 	wave_timer = 0.0
 	companion_attack_timer = 0.8
 	skill_cooldown = 0.0
+	shield_points = 0.0
+	inventory_charges = [3, 2, 2, 1, 2, 1, 1, 1]
 	upgrade_claimed = false
 	_set_upgrade_buttons_enabled(false)
 	_set_run_state_emblem(false, false)
@@ -736,10 +750,47 @@ func _toggle_pause() -> void:
 		_set_default_status_text()
 		_show_toast("繼續冒險")
 
+func _use_inventory_item(index: int) -> void:
+	if index < 0 or index >= inventory_charges.size() or game_over or awaiting_upgrade or paused_by_user:
+		return
+	if inventory_charges[index] <= 0:
+		_show_toast("這個道具已用完")
+		return
+	inventory_charges[index] -= 1
+	match index:
+		0:
+			coins += 35
+			_show_toast("拾金袋：金幣 +35")
+		1:
+			crystals += 18
+			_show_toast("青晶碎片：紫晶 +18")
+		2:
+			skill_cooldown = 0.0
+			_show_toast("紫晶核心：技能立即就緒")
+		3:
+			player.speed += 26.0
+			characters[selected_index]["speed"] = player.speed
+			_show_toast("月桂葉：移動速度 +26")
+		4:
+			player.restore_health(45.0)
+			_show_toast("治療藥水：恢復生命")
+		5:
+			player.attack_damage += 8.0
+			characters[selected_index]["attack_damage"] = player.attack_damage
+			_show_toast("肉球徽章：攻擊力 +8")
+		6:
+			player.attack_damage += 12.0
+			characters[selected_index]["attack_damage"] = player.attack_damage
+			_show_toast("銀刃：攻擊力 +12")
+		7:
+			shield_points += 60.0
+			_show_toast("守護盾牌：護盾 +60")
+	_update_hud()
+
 func _set_default_status_text() -> void:
 	if not is_instance_valid(status_text):
 		return
-	status_text.text = "WASD 移動 · Space 攻擊 · Q 技能\n1 / 2 / 3 切換角色 · G 圖鑑 · Esc 暫停"
+	status_text.text = "WASD 移動 · Space 攻擊 · Q 技能\n點擊道具使用 · 1 / 2 / 3 切換角色 · Esc 暫停"
 	status_text.modulate = Color("#c8d6e7")
 
 func _set_upgrade_buttons_enabled(enabled: bool) -> void:
@@ -963,15 +1014,25 @@ func _build_right_panel(root: Control) -> void:
 	inventory_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for index in range(8):
 		var slot := Button.new()
+		slot.name = "InventorySlot%d" % index
 		slot.text = ""
 		slot.icon = _get_inventory_icon_texture(index)
 		slot.expand_icon = true
 		slot.position = Vector2(22.0 + float(index % 4) * 72.0, 48.0 + float(index / 4) * 89.0)
 		slot.size = Vector2(64.0, 74.0)
 		slot.focus_mode = Control.FOCUS_NONE
+		slot.tooltip_text = _inventory_item_description(index)
 		slot.add_theme_stylebox_override("normal", _panel_style(Color(0.02, 0.018, 0.014, 0.28), Color(0.52, 0.37, 0.17, 0.38), 5, 1))
 		slot.add_theme_stylebox_override("hover", _panel_style(Color(0.16, 0.13, 0.08, 0.58), Color("#d6a34a"), 5, 2))
+		slot.pressed.connect(_use_inventory_item.bind(index))
 		inventory_panel.add_child(slot)
+		inventory_buttons.append(slot)
+		var count_label := _make_label(slot, "", Vector2(42.0, 52.0), Vector2(18.0, 19.0), 11, Color("#fff0b8"))
+		count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		count_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		count_label.add_theme_color_override("font_outline_color", Color(0.02, 0.015, 0.01, 0.95))
+		count_label.add_theme_constant_override("outline_size", 3)
+		inventory_count_labels.append(count_label)
 
 	var skill_panel := _make_panel(root, Vector2(1180.0, 780.0), Vector2(341.0, 217.0), Color.TRANSPARENT, Color.TRANSPARENT, 9, 0)
 	var skill_title := _make_label(skill_panel, "戰鬥技能", Vector2(12.0, 8.0), Vector2(317.0, 27.0), 18, Color("#f0c878"))
@@ -1175,7 +1236,18 @@ func _update_hud() -> void:
 		enemy_goal = "最終 Boss 波　%d 隻" % enemy_container.get_child_count()
 	var upgrade_state := "完成" if upgrade_claimed else ("選擇中" if awaiting_upgrade else "待解鎖")
 	mission_text.text = "%s\n拾取地牢寶物　%d/%d\n本波強化　　　%s" % [enemy_goal, loot_collected, WORLD_LOOT.size(), upgrade_state]
-	stat_summary.text = "HP %d　ATK %d\nSPD %d　RANGE %d" % [int(player.max_health), int(player.attack_damage), int(player.speed), int(player.attack_reach)]
+	var shield_summary := ""
+	if shield_points > 0.0:
+		shield_summary = " · 護盾 %d" % int(round(shield_points))
+	stat_summary.text = "HP %d　ATK %d\nSPD %d　RANGE %d%s" % [int(player.max_health), int(player.attack_damage), int(player.speed), int(player.attack_reach), shield_summary]
+	for index in range(inventory_buttons.size()):
+		if index >= inventory_charges.size():
+			break
+		var charges: int = inventory_charges[index]
+		inventory_count_labels[index].text = "x%d" % charges
+		var usable := charges > 0 and not game_over and not awaiting_upgrade and not paused_by_user
+		inventory_buttons[index].disabled = not usable
+		inventory_buttons[index].modulate = Color("#6b675e") if charges <= 0 else Color.WHITE
 	if is_instance_valid(skill_cooldown_text):
 		skill_cooldown_text.text = "Q 技能就緒" if skill_cooldown <= 0.0 else "Q 冷卻 %.1f 秒" % skill_cooldown
 		skill_cooldown_text.modulate = Color("#f0c878") if skill_cooldown <= 0.0 else Color("#a58d73")
@@ -1207,6 +1279,19 @@ func _get_portrait_texture(character_id: String) -> Texture2D:
 
 func _get_inventory_icon_texture(index: int) -> Texture2D:
 	return load(ITEM_ICON_PATHS[clampi(index, 0, ITEM_ICON_PATHS.size() - 1)]) as Texture2D
+
+func _inventory_item_description(index: int) -> String:
+	var descriptions := [
+		"拾金袋：獲得 35 金幣",
+		"青晶碎片：獲得 18 紫晶",
+		"紫晶核心：重置技能冷卻",
+		"月桂葉：移動速度 +26",
+		"治療藥水：恢復 45 生命",
+		"肉球徽章：攻擊力 +8",
+		"銀刃：攻擊力 +12",
+		"守護盾牌：獲得 60 護盾"
+	]
+	return String(descriptions[clampi(index, 0, descriptions.size() - 1)])
 
 func _get_skill_icon_texture(index: int) -> Texture2D:
 	return load(SKILL_ICON_PATHS[clampi(index, 0, SKILL_ICON_PATHS.size() - 1)]) as Texture2D

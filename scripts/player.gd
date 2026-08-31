@@ -276,6 +276,13 @@ func restore_full_health() -> void:
 	_update_world_tag()
 	health_changed.emit(health, max_health)
 
+func restore_health(amount: float) -> void:
+	if amount <= 0.0 or health <= 0.0:
+		return
+	health = minf(max_health, health + amount)
+	_update_world_tag()
+	health_changed.emit(health, max_health)
+
 func _set_animation(animation_name: StringName) -> void:
 	if not is_instance_valid(_sprite):
 		return
