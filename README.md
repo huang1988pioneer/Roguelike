@@ -22,6 +22,7 @@ dynamic combat, a detailed minimap, missions, inventory, and wave upgrades.
   contact damage, minimap, missions, inventory, and functional upgrade cards
 - differentiated combat feedback: generated golden paw slash, violet magic
   trail, and cyan ice burst
+- character-specific Q skills with area damage and a visible cooldown indicator
 - companion auto-attacks, floating damage/reward numbers, collectible dungeon
   loot (including a generated treasure chest), upgrade intermissions, final
   Boss wave, generated victory/defeat emblems, restart, and Esc pause
@@ -51,6 +52,7 @@ Open the folder in Godot 4.7.x and press **Run Project**, or launch the local
 
 - `WASD` or arrow keys move
 - `Space` or `Enter` attacks
+- `Q` casts the selected character's area skill (5-second cooldown)
 - `1`, `2`, `3` switch between the three players
 - `Esc` pauses or resumes the run
 - `R` restarts after defeat or victory

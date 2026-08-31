@@ -44,6 +44,7 @@ const WORLD_LOOT := [
 const WORLD_LOOT_KINDS := ["gold", "crystal", "soul", "chest"]
 const MAX_WAVE := 5
 const COMPANION_ATTACK_INTERVAL := 1.2
+const SKILL_COOLDOWN := 5.0
 
 var characters: Array[Dictionary] = [
 	{
@@ -109,6 +110,7 @@ var paused_by_user := false
 var upgrade_claimed := false
 var companion_attack_timer := 0.8
 var loot_collected := 0
+var skill_cooldown := 0.0
 
 var health_bar: ProgressBar
 var health_text: Label
@@ -119,6 +121,7 @@ var status_text: Label
 var toast_text: Label
 var mission_text: Label
 var stat_summary: Label
+var skill_cooldown_text: Label
 var state_backdrop: ColorRect
 var victory_emblem: TextureRect
 var defeat_emblem: TextureRect
@@ -126,6 +129,7 @@ var party_cards: Array[Panel] = []
 var party_health_bars: Array[ProgressBar] = []
 var party_resource_bars: Array[ProgressBar] = []
 var upgrade_buttons: Array[Button] = []
+var skill_buttons: Array[Button] = []
 
 func _ready() -> void:
 	_ensure_input_actions()
@@ -184,10 +188,13 @@ func _capture_runtime_frame(output_path: String) -> void:
 func _process(delta: float) -> void:
 	if not get_tree().paused:
 		run_time += delta
+	skill_cooldown = maxf(0.0, skill_cooldown - delta)
 	player.set_movement_bounds(arena.get_play_area())
 	_update_companion(delta)
 	_update_world_loot()
 	if not game_over and not paused_by_user and not awaiting_upgrade:
+		if Input.is_action_just_pressed("skill"):
+			_cast_skill()
 		companion_attack_timer -= delta
 		if companion_attack_timer <= 0.0:
 			companion_attack_timer = COMPANION_ATTACK_INTERVAL
@@ -247,7 +254,8 @@ func _ensure_input_actions() -> void:
 		"move_right": [KEY_D, KEY_RIGHT],
 		"move_up": [KEY_W, KEY_UP],
 		"move_down": [KEY_S, KEY_DOWN],
-		"attack": [KEY_SPACE, KEY_ENTER]
+		"attack": [KEY_SPACE, KEY_ENTER],
+		"skill": [KEY_Q]
 	}
 	for action_name in action_keys:
 		if not InputMap.has_action(action_name):
@@ -480,6 +488,44 @@ func _on_player_attack(origin: Vector2, direction: Vector2, damage: float, reach
 	if hit_count > 0:
 		_show_toast("連擊命中 × %d" % hit_count)
 
+func _cast_skill() -> void:
+	if game_over or paused_by_user or awaiting_upgrade:
+		return
+	if skill_cooldown > 0.0:
+		_show_toast("技能冷卻中 %.1f 秒" % skill_cooldown)
+		return
+	skill_cooldown = SKILL_COOLDOWN
+	var character_id := String(characters[selected_index]["id"])
+	var skill_reach := 178.0
+	var damage_multiplier := 1.55
+	var directions: Array[Vector2] = [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]
+	var skill_name := "黃金裂爪"
+	match character_id:
+		"calico":
+			skill_reach = 204.0
+			damage_multiplier = 1.78
+			skill_name = "紫晶風暴"
+			directions = [Vector2.RIGHT, Vector2(0.7, 0.7), Vector2.DOWN, Vector2(-0.7, 0.7), Vector2.LEFT, Vector2(-0.7, -0.7), Vector2.UP, Vector2(0.7, -0.7)]
+		"maid":
+			skill_reach = 220.0
+			damage_multiplier = 1.48
+			skill_name = "冰晶結界"
+	for direction in directions:
+		_spawn_attack_effect_for_character(character_id, player.global_position, direction.normalized(), skill_reach)
+	var hit_count := 0
+	var skill_damage := float(characters[selected_index]["attack_damage"]) * damage_multiplier
+	for enemy in enemy_container.get_children():
+		if not is_instance_valid(enemy):
+			continue
+		var offset: Vector2 = enemy.global_position - player.global_position
+		if offset.length() > skill_reach:
+			continue
+		var knock_direction := offset.normalized() if offset.length_squared() > 0.01 else Vector2.RIGHT
+		if enemy.hit(skill_damage, knock_direction):
+			hit_count += 1
+			_spawn_floating_number(enemy.global_position + Vector2(0.0, -34.0), "-%d" % int(round(skill_damage)), Color("#fff0bd"))
+	_show_toast("%s！命中 × %d" % [skill_name, hit_count])
+
 func _spawn_attack_effect(origin: Vector2, direction: Vector2, reach: float) -> void:
 	_spawn_attack_effect_for_character(String(characters[selected_index]["id"]), origin, direction, reach)
 
@@ -542,6 +588,7 @@ func _restart_run() -> void:
 	run_time = 0.0
 	wave_timer = 0.0
 	companion_attack_timer = 0.8
+	skill_cooldown = 0.0
 	upgrade_claimed = false
 	_set_upgrade_buttons_enabled(false)
 	_set_run_state_emblem(false, false)
@@ -624,7 +671,7 @@ func _toggle_pause() -> void:
 func _set_default_status_text() -> void:
 	if not is_instance_valid(status_text):
 		return
-	status_text.text = "WASD 移動 · Space 攻擊\n1 / 2 / 3 切換角色 · G 圖鑑 · Esc 暫停"
+	status_text.text = "WASD 移動 · Space 攻擊 · Q 技能\n1 / 2 / 3 切換角色 · G 圖鑑 · Esc 暫停"
 	status_text.modulate = Color("#c8d6e7")
 
 func _set_upgrade_buttons_enabled(enabled: bool) -> void:
@@ -820,8 +867,8 @@ func _build_right_panel(root: Control) -> void:
 	skill_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var skill_data := [
 		[Color("#f0b64b"), "Space"],
-		[Color("#b85dff"), "1–3"],
-		[Color("#55d9ff"), "G"]
+		[Color("#b85dff"), "Q"],
+		[Color("#55d9ff"), "Q"]
 	]
 	for index in range(skill_data.size()):
 		var skill := Button.new()
@@ -834,9 +881,12 @@ func _build_right_panel(root: Control) -> void:
 		skill.add_theme_stylebox_override("normal", _panel_style(Color(0.03, 0.025, 0.02, 0.10), Color.TRANSPARENT, 43, 0))
 		skill.add_theme_stylebox_override("hover", _panel_style(Color(0.25, 0.18, 0.08, 0.30), skill_data[index][0].lightened(0.25), 43, 2))
 		skill_panel.add_child(skill)
+		skill_buttons.append(skill)
 		var key_label := _make_label(skill_panel, String(skill_data[index][1]), Vector2(21.0 + index * 103.0, 132.0), Vector2(86.0, 18.0), 11, Color("#c4b695"))
 		key_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	status_text = _make_label(skill_panel, "WASD 移動 · Space 攻擊\n1 / 2 / 3 切換角色 · G 圖鑑", Vector2(12.0, 166.0), Vector2(317.0, 38.0), 11, Color("#c8d6e7"))
+	skill_cooldown_text = _make_label(skill_panel, "", Vector2(12.0, 151.0), Vector2(317.0, 17.0), 11, Color("#f0c878"))
+	skill_cooldown_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status_text = _make_label(skill_panel, "WASD 移動 · Space 攻擊 · Q 技能\n1 / 2 / 3 切換角色 · G 圖鑑 · Esc 暫停", Vector2(12.0, 173.0), Vector2(317.0, 31.0), 10, Color("#c8d6e7"))
 	status_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _build_upgrade_panel(root: Control) -> void:
@@ -908,6 +958,15 @@ func _update_hud() -> void:
 	var upgrade_state := "完成" if upgrade_claimed else ("選擇中" if awaiting_upgrade else "待解鎖")
 	mission_text.text = "%s\n拾取地牢寶物　%d/%d\n本波強化　　　%s" % [enemy_goal, loot_collected, WORLD_LOOT.size(), upgrade_state]
 	stat_summary.text = "HP %d　ATK %d\nSPD %d　RANGE %d" % [int(player.max_health), int(player.attack_damage), int(player.speed), int(player.attack_reach)]
+	if is_instance_valid(skill_cooldown_text):
+		skill_cooldown_text.text = "Q 技能就緒" if skill_cooldown <= 0.0 else "Q 冷卻 %.1f 秒" % skill_cooldown
+		skill_cooldown_text.modulate = Color("#f0c878") if skill_cooldown <= 0.0 else Color("#a58d73")
+	for index in range(skill_buttons.size()):
+		var selected_skill := index == selected_index
+		var skill_modulate := Color.WHITE if selected_skill else Color(0.44, 0.42, 0.38, 0.82)
+		if selected_skill and skill_cooldown > 0.0:
+			skill_modulate = Color("#a58d73")
+		skill_buttons[index].modulate = skill_modulate
 	for index in range(party_cards.size()):
 		var data: Dictionary = characters[index]
 		var accent: Color = data["accent"]
