@@ -5,7 +5,7 @@ supplied dark-fantasy cat roguelite concept.  The production view combines a
 rendered dungeon, generated transparent actors and props, ornate HUD artwork,
 dynamic combat, a detailed minimap, missions, inventory, and wave upgrades.
 
-![Current Godot runtime](docs/screenshots/gameplay-runtime-v2.png)
+![Current Godot runtime](docs/screenshots/gameplay-runtime-v3.png)
 
 ## Included
 

@@ -10,9 +10,9 @@ var _art_sprite: Sprite2D
 var _art_base_scale := Vector2.ONE
 
 const EFFECT_PATHS := {
-	"gold": "res://assets/runtime/effects/golden-paw-slash-v1.png",
-	"violet": "res://assets/runtime/effects/violet-burst.png",
-	"ice": "res://assets/runtime/effects/ice-burst.png"
+	"gold": "res://assets/runtime/effects/golden-paw-slash-v2.png",
+	"violet": "res://assets/runtime/effects/violet-burst-v2.png",
+	"ice": "res://assets/runtime/effects/ice-burst-v2.png"
 }
 
 func setup(kind: String, attack_direction: Vector2, attack_reach: float) -> void:

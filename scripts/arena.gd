@@ -5,7 +5,7 @@ class_name RoguelikeArena
 ## pre-rendered room supplies the stone, moss, props, light, and depth.  The
 ## procedural drawing path remains as a fallback if the texture is unavailable.
 
-const DUNGEON_BACKGROUND: Texture2D = preload("res://assets/runtime/environment/dungeon-room-v1.png")
+const DUNGEON_BACKGROUND: Texture2D = preload("res://assets/runtime/environment/dungeon-room-v2.png")
 
 var arena_size := Vector2(1536.0, 1024.0)
 var play_area := Rect2(294.0, 54.0, 900.0, 612.0)

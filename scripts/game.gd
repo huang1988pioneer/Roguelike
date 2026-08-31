@@ -179,8 +179,24 @@ func _capture_runtime_frame(output_path: String) -> void:
 	await get_tree().create_timer(0.45).timeout
 	_on_player_attack(player.global_position, Vector2.LEFT, player.attack_damage, player.attack_reach)
 	await get_tree().create_timer(0.12).timeout
+	# The headless renderer does not always emit frame_post_draw.  Waiting for
+	# that signal there would leave deterministic captures hanging indefinitely.
+	if DisplayServer.get_name() == "headless":
+		push_warning("Runtime capture skipped: the headless renderer has no viewport texture")
+		get_tree().quit()
+		return
 	await RenderingServer.frame_post_draw
-	var error := get_viewport().get_texture().get_image().save_png(output_path)
+	var viewport_texture := get_viewport().get_texture()
+	if viewport_texture == null:
+		push_warning("Runtime capture skipped: viewport texture is unavailable")
+		get_tree().quit()
+		return
+	var captured_image := viewport_texture.get_image()
+	if captured_image == null:
+		push_warning("Runtime capture skipped: viewport image is unavailable")
+		get_tree().quit()
+		return
+	var error := captured_image.save_png(output_path)
 	if error != OK:
 		push_error("Unable to save runtime capture to %s (error %d)" % [output_path, error])
 	get_tree().quit()
