@@ -16,6 +16,8 @@ for a before/after comparison.
 - 3 playable characters: 三花貓, 白貓, 藍髮女僕
 - high-resolution transparent hero cutouts plus generated 4×4 action sheets for
   all 3 playable characters (`idle`, `walk`, `attack/skill`, `hurt`)
+- the active hero and the live party companion both use the generated action
+  sheets, including companion auto-attack poses
 - 3 legacy animation states each: `idle`, `walk`, `attack`, retained as a
   functional fallback
 - 3 independently generated shadow-cat enemy renders: archer, rogue, brute,
@@ -78,8 +80,8 @@ Open the folder in Godot 4.7.x and press **Run Project**, or launch the local
 - `G` opens the in-game concept gallery; `Esc` closes it
 - click or tap an inventory slot to consume an item; the `xN` badge shows its
   remaining charges
-- Android/iOS builds expose an on-screen D-pad, attack button, pause button,
-  and tappable character/skill controls
+- Android/iOS builds expose an on-screen D-pad, attack button, skill button,
+  pause button, and tappable character/skill controls
 
 ## Cross-platform exports
 

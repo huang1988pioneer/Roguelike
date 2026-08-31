@@ -40,6 +40,11 @@ const HERO_TEXTURE_PATHS := {
 	"calico": "res://assets/runtime/characters/calico-hero.png",
 	"maid": "res://assets/runtime/characters/maid-hero.png"
 }
+const ACTION_SHEET_PATHS := {
+	"white": "res://assets/runtime/characters/white-action-sheet-v1.png",
+	"calico": "res://assets/runtime/characters/calico-action-sheet-v1.png",
+	"maid": "res://assets/runtime/characters/maid-action-sheet-v1.png"
+}
 const WORLD_LOOT := [
 	["res://assets/runtime/world/gold-loot.png", Vector2(965.0, 500.0), 78.0],
 	["res://assets/runtime/world/violet-orb.png", Vector2(1080.0, 540.0), 92.0],
@@ -94,6 +99,7 @@ var effect_container: Node2D
 var projectile_container: Node2D
 var companion_anchor: Node2D
 var companion_sprite: Sprite2D
+var companion_action_sprite: AnimatedSprite2D
 var companion_name_label: Label
 var companion_health_bar: ProgressBar
 var world_loot_sprites: Array[Sprite2D] = []
@@ -143,7 +149,10 @@ var inventory_count_labels: Array[Label] = []
 var touch_layer: CanvasLayer
 var touch_gameplay_controls: Control
 var touch_pause_button: Button
+var touch_skill_button: Button
 var virtual_move_state := {"up": false, "down": false, "left": false, "right": false}
+var companion_action_character_id := ""
+var companion_action_lock_time := 0.0
 
 func _ready() -> void:
 	_ensure_input_actions()
@@ -337,6 +346,13 @@ func _build_companion() -> void:
 	companion_sprite.position = Vector2(0.0, -24.0)
 	companion_anchor.add_child(companion_sprite)
 
+	companion_action_sprite = AnimatedSprite2D.new()
+	companion_action_sprite.name = "GeneratedCompanionAction"
+	companion_action_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	companion_action_sprite.position = Vector2(0.0, -58.0)
+	companion_action_sprite.centered = true
+	companion_anchor.add_child(companion_action_sprite)
+
 	companion_name_label = Label.new()
 	companion_name_label.position = Vector2(-75.0, -120.0)
 	companion_name_label.size = Vector2(150.0, 21.0)
@@ -377,11 +393,59 @@ func _refresh_companion() -> void:
 	if texture != null:
 		var uniform_scale := target_height / float(texture.get_height())
 		companion_sprite.scale = Vector2(uniform_scale, uniform_scale)
+	if companion_action_character_id != companion_id:
+		_configure_companion_action(companion_id)
 	companion_name_label.text = "%dP  %s" % [companion_index + 1, companion_data["display_name"]]
 	companion_name_label.position.y = -136.0 if companion_id == "maid" else -120.0
 	companion_health_bar.position.y = -112.0 if companion_id == "maid" else -96.0
 	companion_health_bar.max_value = float(companion_data["max_health"])
 	companion_health_bar.value = companion_health_bar.max_value
+
+func _configure_companion_action(character_id: String) -> void:
+	companion_action_character_id = character_id
+	companion_action_lock_time = 0.0
+	if not is_instance_valid(companion_action_sprite):
+		return
+	var path := String(ACTION_SHEET_PATHS.get(character_id, ""))
+	var sheet := load(path) as Texture2D if path != "" else null
+	if sheet == null or sheet.get_width() < 4 or sheet.get_height() < 4:
+		companion_action_sprite.visible = false
+		companion_sprite.visible = true
+		return
+	companion_action_sprite.sprite_frames = _build_character_action_frames(sheet)
+	companion_action_sprite.animation = &"idle"
+	companion_action_sprite.play()
+	var target_height := 224.0
+	if character_id == "white":
+		target_height = 218.0
+	elif character_id == "maid":
+		target_height = 242.0
+	var frame_height := float(sheet.get_height()) / 4.0
+	var uniform_scale := target_height / frame_height
+	companion_action_sprite.scale = Vector2(uniform_scale, uniform_scale)
+	companion_action_sprite.position = Vector2(0.0, -58.0)
+	companion_action_sprite.visible = true
+	companion_sprite.visible = false
+
+func _build_character_action_frames(sheet: Texture2D) -> SpriteFrames:
+	var frames := SpriteFrames.new()
+	if frames.has_animation("default"):
+		frames.remove_animation("default")
+	var animation_rates: Dictionary = {"idle": 6.0, "walk": 10.0, "attack": 12.0, "skill": 10.0, "hurt": 8.0}
+	var action_rows: Dictionary = {"idle": 0, "walk": 1, "attack": 2, "skill": 2, "hurt": 3}
+	var frame_width := float(sheet.get_width()) / 4.0
+	var frame_height := float(sheet.get_height()) / 4.0
+	for animation_name in animation_rates:
+		frames.add_animation(animation_name)
+		frames.set_animation_speed(animation_name, animation_rates[animation_name])
+		frames.set_animation_loop(animation_name, animation_name == "idle" or animation_name == "walk")
+		var row_index := int(action_rows.get(animation_name, 0))
+		for column in range(4):
+			var frame := AtlasTexture.new()
+			frame.atlas = sheet
+			frame.region = Rect2(float(column) * frame_width, float(row_index) * frame_height, frame_width, frame_height)
+			frames.add_frame(animation_name, frame)
+	return frames
 
 func _companion_offset() -> Vector2:
 	if selected_index == 0:
@@ -393,6 +457,7 @@ func _companion_offset() -> Vector2:
 func _update_companion(delta: float) -> void:
 	if not is_instance_valid(companion_anchor) or not is_instance_valid(player):
 		return
+	companion_action_lock_time = maxf(0.0, companion_action_lock_time - delta)
 	var desired := player.global_position + _companion_offset()
 	var bounds := arena.get_play_area()
 	desired.x = clampf(desired.x, bounds.position.x + 70.0, bounds.end.x - 70.0)
@@ -403,6 +468,10 @@ func _update_companion(delta: float) -> void:
 	var authored_facing_right := companion_id != "white"
 	var faces_right := player.global_position.x > companion_anchor.global_position.x
 	companion_sprite.flip_h = (not faces_right) if authored_facing_right else faces_right
+	if is_instance_valid(companion_action_sprite):
+		companion_action_sprite.flip_h = (not faces_right) if authored_facing_right else faces_right
+		if companion_action_lock_time <= 0.0 and companion_action_sprite.sprite_frames != null:
+			companion_action_sprite.play(&"idle")
 
 func _companion_index() -> int:
 	return 1 if selected_index == 0 or selected_index == 2 else 0
@@ -426,6 +495,9 @@ func _companion_attack() -> void:
 	var direction := (nearest.global_position - companion_anchor.global_position).normalized()
 	var reach := maxf(82.0, float(companion_data["attack_reach"]) * 0.78)
 	var damage := float(companion_data["attack_damage"]) * 0.48
+	if is_instance_valid(companion_action_sprite) and companion_action_sprite.sprite_frames != null:
+		companion_action_lock_time = 0.44
+		companion_action_sprite.play(&"attack")
 	_spawn_attack_effect_for_character(companion_id, companion_anchor.global_position - direction * 14.0, direction, reach)
 	if nearest.hit(damage, direction):
 		_spawn_floating_number(nearest.global_position + Vector2(0.0, -30.0), "-%d" % int(round(damage)), Color("#b8e5ff"))
@@ -1121,6 +1193,9 @@ func _build_mobile_controls() -> void:
 	var attack_button := _make_touch_button(touch_gameplay_controls, "爪擊\nSpace", Vector2(1002.0, 566.0), Vector2(142.0, 70.0), 16)
 	attack_button.name = "VirtualAttack"
 	attack_button.pressed.connect(_touch_attack)
+	touch_skill_button = _make_touch_button(touch_gameplay_controls, "技能\nQ", Vector2(1002.0, 646.0), Vector2(142.0, 70.0), 16)
+	touch_skill_button.name = "VirtualSkill"
+	touch_skill_button.pressed.connect(_touch_skill)
 
 func _make_touch_button(parent: Node, label_text: String, position: Vector2, size: Vector2, font_size: int) -> Button:
 	var button := Button.new()
@@ -1153,6 +1228,10 @@ func _set_virtual_direction(direction_name: String, pressed: bool) -> void:
 func _touch_attack() -> void:
 	if is_instance_valid(player) and not game_over and not awaiting_upgrade and not paused_by_user:
 		player.perform_attack()
+
+func _touch_skill() -> void:
+	if is_instance_valid(player) and not game_over and not awaiting_upgrade and not paused_by_user:
+		_cast_skill()
 
 func _build_upgrade_panel(root: Control) -> void:
 	var panel := _make_panel(root, Vector2(385.0, 680.0), Vector2(760.0, 332.0), Color.TRANSPARENT, Color.TRANSPARENT, 10, 0)
