@@ -57,3 +57,37 @@ Open the folder in Godot 4.7.x and press **Run Project**, or launch the local
 - `Esc` pauses or resumes the run
 - `R` restarts after defeat or victory
 - `G` opens the in-game concept gallery; `Esc` closes it
+
+## Cross-platform exports
+
+`export_presets.cfg` contains the reproducible Godot 4.7.2 presets for
+Windows Desktop, macOS, Android, and iOS. Exported files are kept in the local
+`dist/` folder (which is intentionally ignored by Git so large binaries are
+not committed).
+
+```bash
+godot --headless --path . --export-release "Windows Desktop"
+godot --headless --path . --export-release "macOS"
+godot --headless --path . --export-release "Android"
+godot --headless --path . --export-release "iOS"
+```
+
+The verified local build set is:
+
+- `dist/v1.0.0/Roguelike-v1.0.0-windows-x86_64.exe` — Windows PE32+ x86_64
+  executable with the project data embedded.
+- `dist/v1.0.0/Roguelike-v1.0.0-macos-universal.app` and
+  `Roguelike-v1.0.0-macos-universal.zip` — Universal (arm64 + x86_64) macOS
+  app, ad-hoc signed for local testing. It is not Developer ID signed or
+  notarized.
+- `dist/v1.0.0/Roguelike-v1.0.0-android.apk` — Android APK containing arm64
+  and armeabi-v7a libraries, signed with a temporary local debug certificate
+  for device testing. Replace it with a release keystore before distribution
+  through Google Play.
+- `dist/v1.0.0/Roguelike-v1.0.0-ios-xcode-project.zip` — generated iOS
+  Xcode project, Godot `.pck`, and required frameworks. A signed IPA requires
+  accepting the local Xcode license and supplying a real Apple Developer Team
+  ID, provisioning profile, and signing identity; the current environment
+  stopped at that Xcode archive step, so no installable IPA is claimed.
+
+`dist/v1.0.0/SHA256SUMS.txt` records checksums for the distributable files.
