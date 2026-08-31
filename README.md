@@ -101,21 +101,21 @@ godot --headless --path . --export-release "Android"
 godot --headless --path . --export-release "iOS"
 ```
 
-The latest verified local build set is `dist/v1.0.2/`:
+The latest verified local build set is `dist/v1.0.3/`:
 
-- `dist/v1.0.2/Roguelike-v1.0.2-windows-x86_64.exe` — Windows PE32+ x86_64
+- `dist/v1.0.3/Roguelike-v1.0.3-windows-x86_64.exe` — Windows PE32+ x86_64
   executable with the project data embedded.
-- `dist/v1.0.2/Roguelike-v1.0.2-macos-universal.app` and
-  `Roguelike-v1.0.2-macos-universal.zip` — Universal (arm64 + x86_64) macOS
+- `dist/v1.0.3/Roguelike-v1.0.3-macos-universal.app` and
+  `Roguelike-v1.0.3-macos-universal.zip` — Universal (arm64 + x86_64) macOS
   app, ad-hoc signed for local testing. It is not Developer ID signed or
   notarized.
-- `dist/v1.0.2/Roguelike-v1.0.2-android.apk` — Android APK containing arm64
+- `dist/v1.0.3/Roguelike-v1.0.3-android.apk` — Android APK containing arm64
   and armeabi-v7a libraries. This local rebuild has no release keystore and
   is unsigned; sign it before device/distribution use.
-- `dist/v1.0.2/Roguelike-v1.0.2-ios-xcode-project.zip` — generated iOS
-  Xcode project, `Roguelike-v1.0.2-ios.pck`, and required frameworks. A signed IPA requires
+- `dist/v1.0.3/Roguelike-v1.0.3-ios-xcode-project.zip` — generated iOS
+  Xcode project, `Roguelike-v1.0.3-ios.pck`, and required frameworks. A signed IPA requires
   accepting the local Xcode license and supplying a real Apple Developer Team
   ID, provisioning profile, and signing identity; the current environment
   stopped at that Xcode archive step, so no installable IPA is claimed.
 
-`dist/v1.0.2/SHA256SUMS.txt` records checksums for the distributable files.
+`dist/v1.0.3/SHA256SUMS.txt` records checksums for the distributable files.
