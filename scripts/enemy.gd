@@ -27,6 +27,7 @@ const ENEMY_TEXTURE_PATHS := [
 	"res://assets/runtime/enemies/shadow-rogue-clean.png",
 	"res://assets/runtime/enemies/shadow-brute-clean.png"
 ]
+const BOSS_TEXTURE_PATH := "res://assets/runtime/enemies/shadow-boss-king-v1.png"
 
 func setup(enemy_variant: int, enemy_target: Node2D, bounds := Rect2(294.0, 54.0, 900.0, 612.0), boss := false) -> void:
 	variant = enemy_variant % BODY_COLORS.size()
@@ -44,7 +45,8 @@ func setup(enemy_variant: int, enemy_target: Node2D, bounds := Rect2(294.0, 54.0
 	queue_redraw()
 
 func _build_art_sprite() -> void:
-	var texture := load(ENEMY_TEXTURE_PATHS[variant]) as Texture2D
+	var texture_path: String = BOSS_TEXTURE_PATH if is_boss else String(ENEMY_TEXTURE_PATHS[variant])
+	var texture := load(texture_path) as Texture2D
 	if texture == null:
 		return
 	_art_base_y = -42.0 if is_boss else -22.0

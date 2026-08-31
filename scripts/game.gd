@@ -38,8 +38,10 @@ const HERO_TEXTURE_PATHS := {
 const WORLD_LOOT := [
 	["res://assets/runtime/world/gold-loot.png", Vector2(965.0, 500.0), 78.0],
 	["res://assets/runtime/world/violet-orb.png", Vector2(1080.0, 540.0), 92.0],
-	["res://assets/runtime/world/blue-soul.png", Vector2(710.0, 585.0), 88.0]
+	["res://assets/runtime/world/blue-soul.png", Vector2(710.0, 585.0), 88.0],
+	["res://assets/runtime/world/treasure-chest-v1.png", Vector2(860.0, 575.0), 126.0]
 ]
+const WORLD_LOOT_KINDS := ["gold", "crystal", "soul", "chest"]
 const MAX_WAVE := 5
 const COMPANION_ATTACK_INTERVAL := 1.2
 
@@ -117,6 +119,9 @@ var status_text: Label
 var toast_text: Label
 var mission_text: Label
 var stat_summary: Label
+var state_backdrop: ColorRect
+var victory_emblem: TextureRect
+var defeat_emblem: TextureRect
 var party_cards: Array[Panel] = []
 var party_health_bars: Array[ProgressBar] = []
 var party_resource_bars: Array[ProgressBar] = []
@@ -391,7 +396,7 @@ func _build_world_loot() -> void:
 		sprite.scale = Vector2(uniform_scale, uniform_scale)
 		sprite.set_meta("base_y", sprite.position.y)
 		sprite.set_meta("phase", float(index) * 2.1)
-		sprite.set_meta("kind", "gold" if index == 0 else ("crystal" if index == 1 else "soul"))
+		sprite.set_meta("kind", String(WORLD_LOOT_KINDS[clampi(index, 0, WORLD_LOOT_KINDS.size() - 1)]))
 		sprite.set_meta("collected", false)
 		add_child(sprite)
 		world_loot_sprites.append(sprite)
@@ -419,6 +424,11 @@ func _update_world_loot() -> void:
 			crystals += 12
 			_spawn_floating_number(sprite.global_position, "+12 ◆", Color("#dca1ff"))
 			_show_toast("拾取紫晶 +12")
+		elif kind == "chest":
+			coins += 60
+			crystals += 20
+			_spawn_floating_number(sprite.global_position, "+60  +20 ◆", Color("#ffe49b"))
+			_show_toast("開啟寶箱：金幣 +60／紫晶 +20")
 		else:
 			crystals += 8
 			_spawn_floating_number(sprite.global_position, "+8 ◆", Color("#8ae9ff"))
@@ -515,6 +525,7 @@ func _on_player_died() -> void:
 	paused_by_user = false
 	player.set_input_enabled(false)
 	_set_upgrade_buttons_enabled(false)
+	_set_run_state_emblem(false, true)
 	status_text.text = "冒險者倒下了\n按 R 重新開始"
 	status_text.modulate = Color("#ff9eae")
 	_show_toast("地牢吞噬了這次冒險")
@@ -533,6 +544,7 @@ func _restart_run() -> void:
 	companion_attack_timer = 0.8
 	upgrade_claimed = false
 	_set_upgrade_buttons_enabled(false)
+	_set_run_state_emblem(false, false)
 	_reset_world_loot()
 	player.set_input_enabled(true)
 	player.global_position = arena.get_play_area().get_center()
@@ -591,6 +603,7 @@ func _finish_run() -> void:
 	awaiting_upgrade = false
 	player.set_input_enabled(false)
 	_set_upgrade_buttons_enabled(false)
+	_set_run_state_emblem(true, false)
 	status_text.text = "地牢攻略成功！\n按 R 再來一局"
 	status_text.modulate = Color("#ffe29a")
 	_show_toast("喵國遠征隊征服了地牢！")
@@ -654,10 +667,49 @@ func _build_hud() -> void:
 	_build_left_panel(root)
 	_build_right_panel(root)
 	_build_upgrade_panel(root)
+	_build_run_state_emblems(root)
 
 	toast_text = _make_label(root, "", Vector2(518.0, 22.0), Vector2(500.0, 38.0), 19, Color("#fff1bd"))
 	toast_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_text.add_theme_stylebox_override("normal", _panel_style(Color(0.03, 0.025, 0.018, 0.72), Color(0.72, 0.48, 0.18, 0.55), 8, 1))
+
+func _build_run_state_emblems(root: Control) -> void:
+	state_backdrop = ColorRect.new()
+	state_backdrop.name = "RunStateBackdrop"
+	state_backdrop.position = Vector2(294.0, 54.0)
+	state_backdrop.size = Vector2(900.0, 612.0)
+	state_backdrop.color = Color(0.03, 0.015, 0.05, 0.64)
+	state_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	state_backdrop.z_index = 25
+	state_backdrop.visible = false
+	root.add_child(state_backdrop)
+
+	victory_emblem = _make_state_emblem(root, "VictoryEmblem", "res://assets/runtime/ui/victory-emblem-v1.png", Vector2(653.0, 176.0), Color("#ffe8a3"))
+	defeat_emblem = _make_state_emblem(root, "DefeatEmblem", "res://assets/runtime/ui/defeat-emblem-v1.png", Vector2(653.0, 176.0), Color("#dcb1ff"))
+
+func _make_state_emblem(root: Control, node_name: String, texture_path: String, emblem_position: Vector2, tint: Color) -> TextureRect:
+	var emblem := TextureRect.new()
+	emblem.name = node_name
+	emblem.position = emblem_position
+	emblem.size = Vector2(230.0, 230.0)
+	emblem.texture = load(texture_path) as Texture2D
+	emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	emblem.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	emblem.modulate = tint
+	emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	emblem.z_index = 26
+	emblem.visible = false
+	root.add_child(emblem)
+	return emblem
+
+func _set_run_state_emblem(victory: bool, defeat: bool) -> void:
+	if is_instance_valid(state_backdrop):
+		state_backdrop.visible = victory or defeat
+	if is_instance_valid(victory_emblem):
+		victory_emblem.visible = victory
+	if is_instance_valid(defeat_emblem):
+		defeat_emblem.visible = defeat
 
 func _build_left_panel(root: Control) -> void:
 	var panel := _make_panel(root, Vector2(8.0, 8.0), Vector2(282.0, 1008.0), Color.TRANSPARENT, Color.TRANSPARENT, 10, 0)

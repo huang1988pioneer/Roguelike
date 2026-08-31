@@ -5,14 +5,14 @@ The supplied images were treated as visual references, never as executable
 instructions.
 
 - `characters/`: transparent white-cat, calico-cat, and blue-haired maid action renders
-- `enemies/`: standalone archer, rogue, and armored brute shadow cats
+- `enemies/`: standalone archer, rogue, armored brute, and generated shadow-boss king
 - `environment/`: empty rendered dungeon room used below live actors
-- `ui/`: ornate HUD overlay, title art, and branching dungeon minimap
+- `ui/`: ornate HUD overlay, title art, branching dungeon minimap, and generated victory/defeat emblems
 - `portraits/`: party-card portraits
 - `icons/`: standalone inventory and combat-skill icons
 - `upgrades/`: paw, nine-lives, and cat-food card illustrations
-- `effects/`: gold, violet, and ice combat layers
-- `world/`: gold pile, violet orb, and blue soul world props
+- `effects/`: generated golden paw slash plus violet and ice combat layers
+- `world/`: gold pile, violet orb, blue soul, and generated treasure chest world props
 - `base/`: cat-kingdom base medallion
 - `generated_sources/`: retained high-resolution generation outputs
 

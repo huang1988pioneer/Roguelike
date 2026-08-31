@@ -10,7 +10,7 @@ var _art_sprite: Sprite2D
 var _art_base_scale := Vector2.ONE
 
 const EFFECT_PATHS := {
-	"gold": "res://assets/runtime/effects/gold-arc.png",
+	"gold": "res://assets/runtime/effects/golden-paw-slash-v1.png",
 	"violet": "res://assets/runtime/effects/violet-burst.png",
 	"ice": "res://assets/runtime/effects/ice-burst.png"
 }

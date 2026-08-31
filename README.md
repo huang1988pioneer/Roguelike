@@ -13,17 +13,18 @@ dynamic combat, a detailed minimap, missions, inventory, and wave upgrades.
 - high-resolution transparent action renders for all 3 playable characters
 - 3 legacy animation states each: `idle`, `walk`, `attack`, retained as a
   functional fallback
-- 3 independently generated shadow-cat enemy renders: archer, rogue, brute
+- 3 independently generated shadow-cat enemy renders: archer, rogue, brute,
+  plus a generated shadow-boss king for the final wave
 - generated dungeon room, ornate full-screen HUD, detailed branching minimap,
   upgrade cards, skill/item icons, cat-kingdom base badge, and world loot
 - machine-readable inventory at [`assets/characters/manifest.json`](assets/characters/manifest.json)
 - concept-driven dark dungeon arena, three enemy archetypes, five-wave run,
   contact damage, minimap, missions, inventory, and functional upgrade cards
-- differentiated combat feedback: golden claw arc, violet magic trail, and
-  cyan ice burst
+- differentiated combat feedback: generated golden paw slash, violet magic
+  trail, and cyan ice burst
 - companion auto-attacks, floating damage/reward numbers, collectible dungeon
-  loot, upgrade intermissions, final Boss wave, victory/defeat states, restart,
-  and Esc pause
+  loot (including a generated treasure chest), upgrade intermissions, final
+  Boss wave, generated victory/defeat emblems, restart, and Esc pause
 - high-detail art-direction boards for the gameplay composition, dungeon
   environment, UI kit, combat effects, and enemy roster in
   [`assets/concepts/`](assets/concepts/)
