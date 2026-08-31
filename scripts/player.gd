@@ -38,9 +38,17 @@ var _damage_invulnerability := 0.0
 var _facing := Vector2.DOWN
 var _configured := false
 var _elapsed := 0.0
+var input_enabled := true
 
 func set_movement_bounds(bounds: Rect2) -> void:
 	movement_bounds = bounds
+
+func set_input_enabled(enabled: bool) -> void:
+	input_enabled = enabled
+	if not enabled:
+		velocity = Vector2.ZERO
+		if _attack_time <= 0.0:
+			_set_animation(&"idle")
 
 func configure(character_data: Dictionary) -> void:
 	character_id = String(character_data.get("id", "calico"))
@@ -194,7 +202,7 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(_hero_sprite):
 			_hero_sprite.modulate = Color.WHITE
 
-	var input_direction := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	var input_direction := Input.get_vector("move_left", "move_right", "move_up", "move_down") if input_enabled else Vector2.ZERO
 	if input_direction.length_squared() > 0.0:
 		_facing = input_direction.normalized()
 	velocity = input_direction * speed
@@ -203,7 +211,7 @@ func _physics_process(delta: float) -> void:
 	global_position.x = clampf(global_position.x, movement_bounds.position.x + 44.0, movement_bounds.end.x - 44.0)
 	global_position.y = clampf(global_position.y, movement_bounds.position.y + 48.0, movement_bounds.end.y - 42.0)
 
-	if Input.is_action_just_pressed("attack"):
+	if input_enabled and Input.is_action_just_pressed("attack"):
 		perform_attack()
 
 	if _attack_time <= 0.0:

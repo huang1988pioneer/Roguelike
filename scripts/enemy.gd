@@ -15,6 +15,7 @@ var hit_flash := 0.0
 var hit_cooldown := 0.0
 var elapsed := 0.0
 var orbit_phase := 0.0
+var is_boss := false
 var _art_sprite: Sprite2D
 var _art_base_scale := Vector2.ONE
 var _art_base_y := -22.0
@@ -27,16 +28,17 @@ const ENEMY_TEXTURE_PATHS := [
 	"res://assets/runtime/enemies/shadow-brute-clean.png"
 ]
 
-func setup(enemy_variant: int, enemy_target: Node2D, bounds := Rect2(294.0, 54.0, 900.0, 612.0)) -> void:
+func setup(enemy_variant: int, enemy_target: Node2D, bounds := Rect2(294.0, 54.0, 900.0, 612.0), boss := false) -> void:
 	variant = enemy_variant % BODY_COLORS.size()
+	is_boss = boss
 	orbit_phase = float(enemy_variant) * 1.618
 	target = enemy_target
 	movement_bounds = bounds
-	max_health = 38.0 + variant * 16.0
+	max_health = 380.0 if is_boss else 38.0 + variant * 16.0
 	health = max_health
-	move_speed = 52.0 + variant * 12.0
-	radius = 20.0 + variant * 2.0
-	z_index = 7
+	move_speed = 44.0 if is_boss else 52.0 + variant * 12.0
+	radius = 34.0 if is_boss else 20.0 + variant * 2.0
+	z_index = 8 if is_boss else 7
 	add_to_group("roguelike_enemies")
 	_build_art_sprite()
 	queue_redraw()
@@ -45,12 +47,13 @@ func _build_art_sprite() -> void:
 	var texture := load(ENEMY_TEXTURE_PATHS[variant]) as Texture2D
 	if texture == null:
 		return
+	_art_base_y = -42.0 if is_boss else -22.0
 	_art_sprite = Sprite2D.new()
 	_art_sprite.name = "HighDetailEnemy"
 	_art_sprite.texture = texture
 	_art_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_art_sprite.position = Vector2(0.0, _art_base_y)
-	var target_height := 128.0 if variant < 2 else 142.0
+	var target_height := 216.0 if is_boss else (128.0 if variant < 2 else 142.0)
 	var uniform_scale := target_height / float(texture.get_height())
 	_art_base_scale = Vector2(uniform_scale, uniform_scale)
 	_art_sprite.scale = _art_base_scale
@@ -93,10 +96,10 @@ func _process(delta: float) -> void:
 		_art_sprite.modulate = Color.WHITE if hit_flash <= 0.0 else Color("#fff0dd")
 	queue_redraw()
 
-func hit(amount: float, direction: Vector2) -> void:
+func hit(amount: float, direction: Vector2) -> bool:
 	if hit_cooldown > 0.0:
-		return
-	hit_cooldown = 0.08
+		return false
+	hit_cooldown = 0.08 if not is_boss else 0.045
 	health -= amount
 	hit_flash = 0.12
 	if direction.length_squared() > 0.0:
@@ -104,6 +107,7 @@ func hit(amount: float, direction: Vector2) -> void:
 	if health <= 0.0:
 		defeated.emit(self)
 		queue_free()
+	return true
 
 func _draw() -> void:
 	var bob := sin(elapsed * 4.0 + float(variant)) * 1.5
@@ -186,7 +190,7 @@ func _draw_cat_head(center: Vector2, body_color: Color, accent_color: Color) -> 
 
 func _draw_health_bar(accent_color: Color) -> void:
 	var bar_width := radius * 2.4
-	var bar_y := -69.0 if is_instance_valid(_art_sprite) else -radius - 34.0
+	var bar_y := -116.0 if is_boss and is_instance_valid(_art_sprite) else (-69.0 if is_instance_valid(_art_sprite) else -radius - 34.0)
 	var bar_rect := Rect2(Vector2(-bar_width * 0.5, bar_y), Vector2(bar_width, 6.0))
 	draw_rect(bar_rect, Color("#130d0e"), true)
 	draw_rect(Rect2(bar_rect.position, Vector2(bar_width * clampf(health / max_health, 0.0, 1.0), bar_rect.size.y)), accent_color, true)

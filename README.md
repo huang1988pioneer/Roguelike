@@ -17,10 +17,13 @@ dynamic combat, a detailed minimap, missions, inventory, and wave upgrades.
 - generated dungeon room, ornate full-screen HUD, detailed branching minimap,
   upgrade cards, skill/item icons, cat-kingdom base badge, and world loot
 - machine-readable inventory at [`assets/characters/manifest.json`](assets/characters/manifest.json)
-- concept-driven dark dungeon arena, three enemy archetypes, wave loop,
+- concept-driven dark dungeon arena, three enemy archetypes, five-wave run,
   contact damage, minimap, missions, inventory, and functional upgrade cards
 - differentiated combat feedback: golden claw arc, violet magic trail, and
   cyan ice burst
+- companion auto-attacks, floating damage/reward numbers, collectible dungeon
+  loot, upgrade intermissions, final Boss wave, victory/defeat states, restart,
+  and Esc pause
 - high-detail art-direction boards for the gameplay composition, dungeon
   environment, UI kit, combat effects, and enemy roster in
   [`assets/concepts/`](assets/concepts/)
@@ -48,5 +51,6 @@ Open the folder in Godot 4.7.x and press **Run Project**, or launch the local
 - `WASD` or arrow keys move
 - `Space` or `Enter` attacks
 - `1`, `2`, `3` switch between the three players
-- `R` restarts after defeat
+- `Esc` pauses or resumes the run
+- `R` restarts after defeat or victory
 - `G` opens the in-game concept gallery; `Esc` closes it

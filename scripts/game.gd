@@ -6,6 +6,7 @@ const Enemy = preload("res://scripts/enemy.gd")
 const ConceptGallery = preload("res://scripts/concept_gallery.gd")
 const Minimap = preload("res://scripts/minimap.gd")
 const CombatFX = preload("res://scripts/combat_fx.gd")
+const FloatingNumber = preload("res://scripts/floating_number.gd")
 const HUD_FRAME: Texture2D = preload("res://assets/runtime/ui/hud-frame-v2-transparent.png")
 const EFFECT_BOARD: Texture2D = preload("res://assets/concepts/combat-effects-items-board-v1.png")
 const PLAYER_ANCHOR: Texture2D = preload("res://assets/characters/reference/players-anchor-sheet.png")
@@ -39,6 +40,8 @@ const WORLD_LOOT := [
 	["res://assets/runtime/world/violet-orb.png", Vector2(1080.0, 540.0), 92.0],
 	["res://assets/runtime/world/blue-soul.png", Vector2(710.0, 585.0), 88.0]
 ]
+const MAX_WAVE := 5
+const COMPANION_ATTACK_INTERVAL := 1.2
 
 var characters: Array[Dictionary] = [
 	{
@@ -98,7 +101,12 @@ var run_time := 0.0
 var wave_timer := 0.0
 var toast_timer := 0.0
 var game_over := false
+var run_won := false
+var awaiting_upgrade := false
+var paused_by_user := false
 var upgrade_claimed := false
+var companion_attack_timer := 0.8
+var loot_collected := 0
 
 var health_bar: ProgressBar
 var health_text: Label
@@ -146,6 +154,9 @@ func _ready() -> void:
 	_build_hud()
 	_build_concept_gallery()
 	_spawn_wave(6)
+	_set_upgrade_buttons_enabled(false)
+	player.set_input_enabled(true)
+	_set_default_status_text()
 	_update_hud()
 	_show_toast("地牢甦醒 — 擊退暗影守衛")
 	for argument in OS.get_cmdline_user_args():
@@ -171,6 +182,11 @@ func _process(delta: float) -> void:
 	player.set_movement_bounds(arena.get_play_area())
 	_update_companion(delta)
 	_update_world_loot()
+	if not game_over and not paused_by_user and not awaiting_upgrade:
+		companion_attack_timer -= delta
+		if companion_attack_timer <= 0.0:
+			companion_attack_timer = COMPANION_ATTACK_INTERVAL
+			_companion_attack()
 	if is_instance_valid(minimap):
 		minimap.world_bounds = arena.get_play_area()
 
@@ -179,7 +195,11 @@ func _process(delta: float) -> void:
 		if is_instance_valid(toast_text):
 			toast_text.modulate.a = clampf(toast_timer * 2.0, 0.0, 1.0)
 
-	if game_over:
+	if game_over or paused_by_user:
+		_update_hud()
+		return
+
+	if awaiting_upgrade:
 		_update_hud()
 		return
 
@@ -188,17 +208,10 @@ func _process(delta: float) -> void:
 			player.take_damage(14.0 * delta)
 
 	if enemy_container.get_child_count() == 0:
-		if wave_timer <= 0.0:
-			wave_timer = 1.6
-			_show_toast("房間已清除 — 準備下一波")
+		if wave >= MAX_WAVE:
+			_finish_run()
 		else:
-			wave_timer -= delta
-			if wave_timer <= 0.0:
-				wave += 1
-				upgrade_claimed = false
-				_set_upgrade_buttons_enabled(true)
-				_spawn_wave(4 + wave * 2)
-				_show_toast("第 %d 波暗影來襲" % wave)
+			_begin_upgrade_break()
 	else:
 		wave_timer = 0.0
 
@@ -220,6 +233,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R:
 				if game_over:
 					_restart_run()
+			KEY_ESCAPE:
+				_toggle_pause()
 
 func _ensure_input_actions() -> void:
 	var action_keys := {
@@ -334,6 +349,32 @@ func _update_companion(delta: float) -> void:
 	var faces_right := player.global_position.x > companion_anchor.global_position.x
 	companion_sprite.flip_h = (not faces_right) if authored_facing_right else faces_right
 
+func _companion_index() -> int:
+	return 1 if selected_index == 0 or selected_index == 2 else 0
+
+func _companion_attack() -> void:
+	if not is_instance_valid(companion_anchor) or enemy_container.get_child_count() == 0:
+		return
+	var nearest: RoguelikeEnemy
+	var nearest_distance := 360.0
+	for candidate in enemy_container.get_children():
+		if not is_instance_valid(candidate):
+			continue
+		var distance := companion_anchor.global_position.distance_to(candidate.global_position)
+		if distance < nearest_distance:
+			nearest = candidate
+			nearest_distance = distance
+	if not is_instance_valid(nearest):
+		return
+	var companion_data: Dictionary = characters[_companion_index()]
+	var companion_id := String(companion_data["id"])
+	var direction := (nearest.global_position - companion_anchor.global_position).normalized()
+	var reach := maxf(82.0, float(companion_data["attack_reach"]) * 0.78)
+	var damage := float(companion_data["attack_damage"]) * 0.48
+	_spawn_attack_effect_for_character(companion_id, companion_anchor.global_position - direction * 14.0, direction, reach)
+	if nearest.hit(damage, direction):
+		_spawn_floating_number(nearest.global_position + Vector2(0.0, -30.0), "-%d" % int(round(damage)), Color("#b8e5ff"))
+
 func _build_world_loot() -> void:
 	for index in range(WORLD_LOOT.size()):
 		var data: Array = WORLD_LOOT[index]
@@ -350,23 +391,55 @@ func _build_world_loot() -> void:
 		sprite.scale = Vector2(uniform_scale, uniform_scale)
 		sprite.set_meta("base_y", sprite.position.y)
 		sprite.set_meta("phase", float(index) * 2.1)
+		sprite.set_meta("kind", "gold" if index == 0 else ("crystal" if index == 1 else "soul"))
+		sprite.set_meta("collected", false)
 		add_child(sprite)
 		world_loot_sprites.append(sprite)
 
 func _update_world_loot() -> void:
 	for sprite in world_loot_sprites:
-		if not is_instance_valid(sprite):
+		if not is_instance_valid(sprite) or not sprite.visible:
 			continue
 		var phase := float(sprite.get_meta("phase", 0.0))
 		sprite.position.y = float(sprite.get_meta("base_y", sprite.position.y)) + sin(run_time * 2.6 + phase) * 3.0
 		sprite.rotation = sin(run_time * 1.3 + phase) * 0.025
+		if not is_instance_valid(player) or game_over or paused_by_user:
+			continue
+		if player.global_position.distance_to(sprite.global_position) > 70.0:
+			continue
+		var kind := String(sprite.get_meta("kind", "gold"))
+		sprite.visible = false
+		sprite.set_meta("collected", true)
+		loot_collected += 1
+		if kind == "gold":
+			coins += 25
+			_spawn_floating_number(sprite.global_position, "+25", Color("#ffd76b"))
+			_show_toast("拾取金幣 +25")
+		elif kind == "crystal":
+			crystals += 12
+			_spawn_floating_number(sprite.global_position, "+12 ◆", Color("#dca1ff"))
+			_show_toast("拾取紫晶 +12")
+		else:
+			crystals += 8
+			_spawn_floating_number(sprite.global_position, "+8 ◆", Color("#8ae9ff"))
+			_show_toast("拾取靈魂晶核 +8")
+		_update_hud()
+
+func _reset_world_loot() -> void:
+	loot_collected = 0
+	for sprite in world_loot_sprites:
+		if not is_instance_valid(sprite):
+			continue
+		sprite.visible = true
+		sprite.set_meta("collected", false)
 
 func _spawn_wave(amount: int) -> void:
 	for child in enemy_container.get_children():
 		child.queue_free()
 	for slot in range(amount):
 		var enemy := Enemy.new()
-		enemy.setup(slot + wave, player, arena.get_play_area())
+		var boss_wave := wave >= MAX_WAVE
+		enemy.setup(slot + wave, player, arena.get_play_area(), boss_wave and slot == 0)
 		enemy.position = _find_spawn_position(slot, amount)
 		enemy.defeated.connect(_on_enemy_defeated)
 		enemy_container.add_child(enemy)
@@ -382,23 +455,26 @@ func _find_spawn_position(slot: int, amount: int) -> Vector2:
 	return spawn_position
 
 func _on_player_attack(origin: Vector2, direction: Vector2, damage: float, reach: float) -> void:
-	if game_over:
+	if game_over or paused_by_user or awaiting_upgrade:
 		return
-	_spawn_attack_effect(origin - direction * 18.0, direction, reach)
+	_spawn_attack_effect_for_character(String(characters[selected_index]["id"]), origin - direction * 18.0, direction, reach)
 	var hit_count := 0
 	for enemy in enemy_container.get_children():
 		if not is_instance_valid(enemy):
 			continue
 		var offset: Vector2 = enemy.global_position - origin
 		if offset.length() <= reach and (offset.length_squared() == 0.0 or direction.dot(offset.normalized()) > -0.15):
-			enemy.hit(damage, direction)
-			hit_count += 1
+			if enemy.hit(damage, direction):
+				hit_count += 1
+				_spawn_floating_number(enemy.global_position + Vector2(0.0, -26.0), "-%d" % int(round(damage)), Color("#ffe4b0"))
 	if hit_count > 0:
 		_show_toast("連擊命中 × %d" % hit_count)
 
 func _spawn_attack_effect(origin: Vector2, direction: Vector2, reach: float) -> void:
+	_spawn_attack_effect_for_character(String(characters[selected_index]["id"]), origin, direction, reach)
+
+func _spawn_attack_effect_for_character(character_id: String, origin: Vector2, direction: Vector2, reach: float) -> void:
 	var effect := CombatFX.new()
-	var character_id := String(characters[selected_index]["id"])
 	var effect_kind := "gold"
 	if character_id == "calico":
 		effect_kind = "violet"
@@ -408,38 +484,65 @@ func _spawn_attack_effect(origin: Vector2, direction: Vector2, reach: float) -> 
 	effect.position = origin
 	effect_container.add_child(effect)
 
-func _on_enemy_defeated(_enemy: RoguelikeEnemy) -> void:
+func _spawn_floating_number(world_position: Vector2, message: String, color: Color) -> void:
+	if not is_instance_valid(effect_container):
+		return
+	var floating := FloatingNumber.new()
+	floating.setup(message, color, world_position)
+	effect_container.add_child(floating)
+
+func _on_enemy_defeated(enemy: RoguelikeEnemy) -> void:
 	kills += 1
-	coins += 7 + wave
+	var reward := 7 + wave
+	if enemy.is_boss:
+		reward += 80
+		_show_toast("Boss 暗影巨獸已擊破！金幣 +%d" % reward)
+	else:
+		_spawn_floating_number(enemy.global_position, "+%d" % reward, Color("#ffd76b"))
+	coins += reward
 	if kills % 4 == 0:
 		crystals += 1
+	_update_hud()
 
 func _on_player_health_changed(_current: float, _maximum: float) -> void:
 	_update_hud()
 
 func _on_player_died() -> void:
+	if game_over:
+		return
 	game_over = true
+	awaiting_upgrade = false
+	paused_by_user = false
+	player.set_input_enabled(false)
+	_set_upgrade_buttons_enabled(false)
 	status_text.text = "冒險者倒下了\n按 R 重新開始"
 	status_text.modulate = Color("#ff9eae")
 	_show_toast("地牢吞噬了這次冒險")
 
 func _restart_run() -> void:
 	game_over = false
+	run_won = false
+	awaiting_upgrade = false
+	paused_by_user = false
 	wave = 1
 	kills = 0
+	coins = 356
+	crystals = 128
 	run_time = 0.0
 	wave_timer = 0.0
+	companion_attack_timer = 0.8
 	upgrade_claimed = false
-	_set_upgrade_buttons_enabled(true)
+	_set_upgrade_buttons_enabled(false)
+	_reset_world_loot()
+	player.set_input_enabled(true)
 	player.global_position = arena.get_play_area().get_center()
 	player.restore_full_health()
 	_spawn_wave(6)
-	status_text.text = "WASD 移動 · Space 攻擊\n1 / 2 / 3 切換角色 · G 圖鑑"
-	status_text.modulate = Color("#c8d6e7")
+	_set_default_status_text()
 	_show_toast("新的冒險開始")
 
 func _apply_upgrade(kind: String) -> void:
-	if upgrade_claimed or game_over:
+	if upgrade_claimed or game_over or not awaiting_upgrade:
 		return
 	var data: Dictionary = characters[selected_index].duplicate()
 	match kind:
@@ -458,8 +561,58 @@ func _apply_upgrade(kind: String) -> void:
 	player.set_movement_bounds(arena.get_play_area())
 	player.global_position = current_position
 	upgrade_claimed = true
+	awaiting_upgrade = false
+	wave += 1
+	companion_attack_timer = 0.8
+	player.set_input_enabled(true)
 	_set_upgrade_buttons_enabled(false)
+	_spawn_wave(5 if wave >= MAX_WAVE else 4 + wave * 2)
+	_set_default_status_text()
+	_show_toast("第 %d 波暗影來襲" % wave)
 	_update_hud()
+
+func _begin_upgrade_break() -> void:
+	if awaiting_upgrade or game_over or run_won:
+		return
+	awaiting_upgrade = true
+	upgrade_claimed = false
+	wave_timer = 0.0
+	player.set_input_enabled(false)
+	_set_upgrade_buttons_enabled(true)
+	status_text.text = "房間已清除\n選擇下方強化後繼續"
+	status_text.modulate = Color("#f0c878")
+	_show_toast("房間已清除 — 選擇本波強化")
+
+func _finish_run() -> void:
+	if game_over:
+		return
+	run_won = true
+	game_over = true
+	awaiting_upgrade = false
+	player.set_input_enabled(false)
+	_set_upgrade_buttons_enabled(false)
+	status_text.text = "地牢攻略成功！\n按 R 再來一局"
+	status_text.modulate = Color("#ffe29a")
+	_show_toast("喵國遠征隊征服了地牢！")
+
+func _toggle_pause() -> void:
+	if game_over or awaiting_upgrade:
+		return
+	paused_by_user = not paused_by_user
+	player.set_input_enabled(not paused_by_user)
+	if paused_by_user:
+		status_text.text = "遊戲暫停\n按 Esc 繼續"
+		status_text.modulate = Color("#f0c878")
+		_show_toast("遊戲已暫停")
+	else:
+		_set_default_status_text()
+		_show_toast("繼續冒險")
+
+func _set_default_status_text() -> void:
+	if not is_instance_valid(status_text):
+		return
+	status_text.text = "WASD 移動 · Space 攻擊\n1 / 2 / 3 切換角色 · G 圖鑑 · Esc 暫停"
+	status_text.modulate = Color("#c8d6e7")
 
 func _set_upgrade_buttons_enabled(enabled: bool) -> void:
 	for button in upgrade_buttons:
@@ -694,9 +847,14 @@ func _update_hud() -> void:
 		return
 	var minutes := int(run_time / 60.0)
 	var seconds := int(run_time) % 60
-	wave_text.text = "關卡 3-%d    %02d:%02d" % [wave, minutes, seconds]
+	var wave_label := "BOSS" if wave >= MAX_WAVE and not run_won else str(wave)
+	wave_text.text = "關卡 3-%s    %02d:%02d" % [wave_label, minutes, seconds]
 	score_text.text = "●  %d     ◆  %d     🐾  %d" % [coins, crystals, kills]
-	mission_text.text = "擊敗所有敵人　%d 隻\n找到隱藏寶箱　✓\n本波強化　　　%s" % [enemy_container.get_child_count(), "✓" if upgrade_claimed else "待選"]
+	var enemy_goal := "擊敗所有敵人　%d 隻" % enemy_container.get_child_count()
+	if wave >= MAX_WAVE and not game_over:
+		enemy_goal = "最終 Boss 波　%d 隻" % enemy_container.get_child_count()
+	var upgrade_state := "完成" if upgrade_claimed else ("選擇中" if awaiting_upgrade else "待解鎖")
+	mission_text.text = "%s\n拾取地牢寶物　%d/%d\n本波強化　　　%s" % [enemy_goal, loot_collected, WORLD_LOOT.size(), upgrade_state]
 	stat_summary.text = "HP %d　ATK %d\nSPD %d　RANGE %d" % [int(player.max_health), int(player.attack_damage), int(player.speed), int(player.attack_reach)]
 	for index in range(party_cards.size()):
 		var data: Dictionary = characters[index]
