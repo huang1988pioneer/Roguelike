@@ -81,9 +81,9 @@ The verified local build set is:
   app, ad-hoc signed for local testing. It is not Developer ID signed or
   notarized.
 - `dist/v1.0.0/Roguelike-v1.0.0-android.apk` — Android APK containing arm64
-  and armeabi-v7a libraries, signed with a temporary local debug certificate
-  for device testing. Replace it with a release keystore before distribution
-  through Google Play.
+  and armeabi-v7a libraries. This local rebuild has no release keystore and
+  could not be APK-signature verified because the environment lacks a Java
+  runtime behind the Xcode license gate; sign it before device/distribution use.
 - `dist/v1.0.0/Roguelike-v1.0.0-ios-xcode-project.zip` — generated iOS
   Xcode project, Godot `.pck`, and required frameworks. A signed IPA requires
   accepting the local Xcode license and supplying a real Apple Developer Team
