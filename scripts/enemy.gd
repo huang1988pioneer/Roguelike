@@ -2,6 +2,7 @@ extends Node2D
 class_name RoguelikeEnemy
 
 signal defeated(enemy: RoguelikeEnemy)
+signal attack_requested(origin: Vector2, direction: Vector2, damage: float, variant: int)
 
 var target: Node2D
 var movement_bounds := Rect2(294.0, 54.0, 900.0, 612.0)
@@ -13,6 +14,7 @@ var radius := 18.0
 var velocity := Vector2.ZERO
 var hit_flash := 0.0
 var hit_cooldown := 0.0
+var attack_timer := 0.0
 var elapsed := 0.0
 var orbit_phase := 0.0
 var is_boss := false
@@ -39,6 +41,7 @@ func setup(enemy_variant: int, enemy_target: Node2D, bounds := Rect2(294.0, 54.0
 	health = max_health
 	move_speed = 44.0 if is_boss else 52.0 + variant * 12.0
 	radius = 34.0 if is_boss else 20.0 + variant * 2.0
+	attack_timer = 1.0 + fmod(absf(orbit_phase), 1.7)
 	z_index = 8 if is_boss else 7
 	add_to_group("roguelike_enemies")
 	_build_art_sprite()
@@ -65,6 +68,7 @@ func _process(delta: float) -> void:
 	elapsed += delta
 	hit_flash = maxf(0.0, hit_flash - delta)
 	hit_cooldown = maxf(0.0, hit_cooldown - delta)
+	attack_timer = maxf(0.0, attack_timer - delta)
 	if is_instance_valid(target):
 		var to_target := target.global_position - global_position
 		var distance_to_target := to_target.length()
@@ -79,6 +83,13 @@ func _process(delta: float) -> void:
 		elif distance_to_target < desired_distance - 12.0:
 			desired_velocity -= toward * move_speed * 0.78
 		velocity = velocity.move_toward(desired_velocity, 360.0 * delta)
+		if attack_timer <= 0.0:
+			var attack_range := 520.0 if is_boss else 430.0 + float(variant) * 32.0
+			if distance_to_target <= attack_range:
+				var attack_interval := 1.55 if is_boss else 2.25 + float(variant) * 0.55
+				attack_timer = attack_interval
+				var attack_damage := 13.0 if is_boss else 7.0 + float(variant) * 2.5
+				attack_requested.emit(global_position + toward * 28.0, toward, attack_damage, variant)
 	var separation := Vector2.ZERO
 	for other in get_tree().get_nodes_in_group("roguelike_enemies"):
 		if other == self or not is_instance_valid(other):

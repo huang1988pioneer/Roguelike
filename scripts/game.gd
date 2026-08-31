@@ -7,6 +7,7 @@ const ConceptGallery = preload("res://scripts/concept_gallery.gd")
 const Minimap = preload("res://scripts/minimap.gd")
 const CombatFX = preload("res://scripts/combat_fx.gd")
 const FloatingNumber = preload("res://scripts/floating_number.gd")
+const EnemyProjectile = preload("res://scripts/enemy_projectile.gd")
 const HUD_FRAME: Texture2D = preload("res://assets/runtime/ui/hud-frame-v2-transparent.png")
 const EFFECT_BOARD: Texture2D = preload("res://assets/concepts/combat-effects-items-board-v1.png")
 const PLAYER_ANCHOR: Texture2D = preload("res://assets/characters/reference/players-anchor-sheet.png")
@@ -86,6 +87,7 @@ var arena: RoguelikeArena
 var player: RoguelikePlayer
 var enemy_container: Node2D
 var effect_container: Node2D
+var projectile_container: Node2D
 var companion_anchor: Node2D
 var companion_sprite: Sprite2D
 var companion_name_label: Label
@@ -130,6 +132,10 @@ var party_health_bars: Array[ProgressBar] = []
 var party_resource_bars: Array[ProgressBar] = []
 var upgrade_buttons: Array[Button] = []
 var skill_buttons: Array[Button] = []
+var touch_layer: CanvasLayer
+var touch_gameplay_controls: Control
+var touch_pause_button: Button
+var virtual_move_state := {"up": false, "down": false, "left": false, "right": false}
 
 func _ready() -> void:
 	_ensure_input_actions()
@@ -148,6 +154,11 @@ func _ready() -> void:
 	effect_container.name = "CombatEffects"
 	effect_container.z_index = 18
 	add_child(effect_container)
+
+	projectile_container = Node2D.new()
+	projectile_container.name = "EnemyProjectiles"
+	projectile_container.z_index = 16
+	add_child(projectile_container)
 
 	player = Player.new()
 	player.name = "Player"
@@ -298,6 +309,13 @@ func _select_character(index: int) -> void:
 	_refresh_companion()
 	_show_toast("切換角色：%s" % characters[selected_index]["display_name"])
 	_update_hud()
+
+func _on_skill_button_pressed(index: int) -> void:
+	if game_over or awaiting_upgrade or paused_by_user:
+		return
+	if index != selected_index:
+		_select_character(index)
+	_cast_skill()
 
 func _build_companion() -> void:
 	companion_anchor = Node2D.new()
@@ -476,6 +494,7 @@ func _spawn_wave(amount: int) -> void:
 		enemy.setup(slot + wave, player, arena.get_play_area(), boss_wave and slot == 0)
 		enemy.position = _find_spawn_position(slot, amount)
 		enemy.defeated.connect(_on_enemy_defeated)
+		enemy.attack_requested.connect(_on_enemy_attack_requested)
 		enemy_container.add_child(enemy)
 
 func _find_spawn_position(slot: int, amount: int) -> Vector2:
@@ -556,6 +575,29 @@ func _spawn_attack_effect_for_character(character_id: String, origin: Vector2, d
 	effect.position = origin
 	effect_container.add_child(effect)
 
+func _on_enemy_attack_requested(origin: Vector2, direction: Vector2, damage: float, variant: int) -> void:
+	if game_over or paused_by_user or awaiting_upgrade or not is_instance_valid(projectile_container):
+		return
+	var projectile := EnemyProjectile.new()
+	projectile.setup(origin, player, variant, damage)
+	projectile.hit_target.connect(_on_enemy_projectile_hit)
+	projectile_container.add_child(projectile)
+
+func _on_enemy_projectile_hit(damage: float, impact_position: Vector2, variant: int) -> void:
+	if game_over or paused_by_user or awaiting_upgrade:
+		return
+	player.take_damage(damage)
+	var impact_character := "white" if variant == 0 else ("calico" if variant == 1 else "maid")
+	_spawn_attack_effect_for_character(impact_character, impact_position, Vector2.RIGHT, 48.0)
+	_spawn_floating_number(impact_position + Vector2(0.0, -22.0), "-%d" % int(round(damage)), Color("#ffb1b6"))
+
+func _clear_enemy_projectiles() -> void:
+	if not is_instance_valid(projectile_container):
+		return
+	for projectile in projectile_container.get_children():
+		if is_instance_valid(projectile):
+			projectile.queue_free()
+
 func _spawn_floating_number(world_position: Vector2, message: String, color: Color) -> void:
 	if not is_instance_valid(effect_container):
 		return
@@ -585,6 +627,7 @@ func _on_player_died() -> void:
 	game_over = true
 	awaiting_upgrade = false
 	paused_by_user = false
+	_clear_enemy_projectiles()
 	player.set_input_enabled(false)
 	_set_upgrade_buttons_enabled(false)
 	_set_run_state_emblem(false, true)
@@ -593,6 +636,7 @@ func _on_player_died() -> void:
 	_show_toast("地牢吞噬了這次冒險")
 
 func _restart_run() -> void:
+	_clear_enemy_projectiles()
 	game_over = false
 	run_won = false
 	awaiting_upgrade = false
@@ -652,6 +696,7 @@ func _begin_upgrade_break() -> void:
 	awaiting_upgrade = true
 	upgrade_claimed = false
 	wave_timer = 0.0
+	_clear_enemy_projectiles()
 	player.set_input_enabled(false)
 	_set_upgrade_buttons_enabled(true)
 	status_text.text = "房間已清除\n選擇下方強化後繼續"
@@ -664,6 +709,7 @@ func _finish_run() -> void:
 	run_won = true
 	game_over = true
 	awaiting_upgrade = false
+	_clear_enemy_projectiles()
 	player.set_input_enabled(false)
 	_set_upgrade_buttons_enabled(false)
 	_set_run_state_emblem(true, false)
@@ -675,6 +721,8 @@ func _toggle_pause() -> void:
 	if game_over or awaiting_upgrade:
 		return
 	paused_by_user = not paused_by_user
+	if paused_by_user:
+		_clear_enemy_projectiles()
 	player.set_input_enabled(not paused_by_user)
 	if paused_by_user:
 		status_text.text = "遊戲暫停\n按 Esc 繼續"
@@ -731,6 +779,7 @@ func _build_hud() -> void:
 	_build_right_panel(root)
 	_build_upgrade_panel(root)
 	_build_run_state_emblems(root)
+	_build_mobile_controls()
 
 	toast_text = _make_label(root, "", Vector2(518.0, 22.0), Vector2(500.0, 38.0), 19, Color("#fff1bd"))
 	toast_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -802,6 +851,18 @@ func _build_left_panel(root: Control) -> void:
 		resource.value = resource.max_value
 		party_resource_bars.append(resource)
 		_make_label(card, String(characters[index]["archetype"]), Vector2(82.0, 64.0), Vector2(158.0, 17.0), 10, Color("#b0a68f"))
+		var character_button := Button.new()
+		character_button.name = "SelectCharacter%d" % index
+		character_button.position = Vector2.ZERO
+		character_button.size = card.size
+		character_button.text = ""
+		character_button.focus_mode = Control.FOCUS_NONE
+		character_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		character_button.add_theme_stylebox_override("normal", _panel_style(Color(0.0, 0.0, 0.0, 0.0), Color.TRANSPARENT, 7, 0))
+		character_button.add_theme_stylebox_override("hover", _panel_style(Color(1.0, 1.0, 1.0, 0.035), Color.TRANSPARENT, 7, 0))
+		character_button.add_theme_stylebox_override("pressed", _panel_style(Color(0.8, 0.55, 0.16, 0.10), Color.TRANSPARENT, 7, 0))
+		character_button.pressed.connect(_select_character.bind(index))
+		card.add_child(character_button)
 
 	var currency_panel := _make_panel(panel, Vector2(14.0, 397.0), Vector2(254.0, 61.0), Color.TRANSPARENT, Color.TRANSPARENT, 7, 0)
 	score_text = _make_label(currency_panel, "", Vector2(8.0, 8.0), Vector2(238.0, 44.0), 17, Color("#f1c35e"))
@@ -896,6 +957,7 @@ func _build_right_panel(root: Control) -> void:
 		skill.focus_mode = Control.FOCUS_NONE
 		skill.add_theme_stylebox_override("normal", _panel_style(Color(0.03, 0.025, 0.02, 0.10), Color.TRANSPARENT, 43, 0))
 		skill.add_theme_stylebox_override("hover", _panel_style(Color(0.25, 0.18, 0.08, 0.30), skill_data[index][0].lightened(0.25), 43, 2))
+		skill.pressed.connect(_on_skill_button_pressed.bind(index))
 		skill_panel.add_child(skill)
 		skill_buttons.append(skill)
 		var key_label := _make_label(skill_panel, String(skill_data[index][1]), Vector2(21.0 + index * 103.0, 132.0), Vector2(86.0, 18.0), 11, Color("#c4b695"))
@@ -904,6 +966,85 @@ func _build_right_panel(root: Control) -> void:
 	skill_cooldown_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status_text = _make_label(skill_panel, "WASD 移動 · Space 攻擊 · Q 技能\n1 / 2 / 3 切換角色 · G 圖鑑 · Esc 暫停", Vector2(12.0, 173.0), Vector2(317.0, 31.0), 10, Color("#c8d6e7"))
 	status_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+func _build_mobile_controls() -> void:
+	if not OS.has_feature("mobile"):
+		return
+	touch_layer = CanvasLayer.new()
+	touch_layer.name = "TouchControls"
+	touch_layer.layer = 35
+	add_child(touch_layer)
+	var root := Control.new()
+	root.name = "TouchRoot"
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_PASS
+	touch_layer.add_child(root)
+
+	touch_pause_button = _make_touch_button(root, "暫停", Vector2(1096.0, 14.0), Vector2(84.0, 34.0), 13)
+	touch_pause_button.pressed.connect(_toggle_pause)
+
+	touch_gameplay_controls = Control.new()
+	touch_gameplay_controls.name = "GameplayTouchControls"
+	touch_gameplay_controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	touch_gameplay_controls.mouse_filter = Control.MOUSE_FILTER_PASS
+	root.add_child(touch_gameplay_controls)
+
+	var dpad := Panel.new()
+	dpad.name = "VirtualDPad"
+	dpad.position = Vector2(310.0, 430.0)
+	dpad.size = Vector2(220.0, 216.0)
+	dpad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dpad.add_theme_stylebox_override("panel", _panel_style(Color(0.02, 0.018, 0.014, 0.40), Color(0.62, 0.43, 0.20, 0.55), 18, 1))
+	touch_gameplay_controls.add_child(dpad)
+	var direction_data := [
+		["up", "▲", Vector2(80.0, 8.0)],
+		["left", "◀", Vector2(8.0, 72.0)],
+		["right", "▶", Vector2(152.0, 72.0)],
+		["down", "▼", Vector2(80.0, 136.0)]
+	]
+	for data in direction_data:
+		var direction_name := String(data[0])
+		var direction_button := _make_touch_button(dpad, String(data[1]), data[2], Vector2(60.0, 60.0), 24)
+		direction_button.button_down.connect(_set_virtual_direction.bind(direction_name, true))
+		direction_button.button_up.connect(_set_virtual_direction.bind(direction_name, false))
+
+	var dpad_hint := _make_label(dpad, "觸控移動", Vector2(66.0, 191.0), Vector2(88.0, 17.0), 10, Color("#c8b58e"))
+	dpad_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var attack_button := _make_touch_button(touch_gameplay_controls, "爪擊\nSpace", Vector2(1002.0, 566.0), Vector2(142.0, 70.0), 16)
+	attack_button.name = "VirtualAttack"
+	attack_button.pressed.connect(_touch_attack)
+
+func _make_touch_button(parent: Node, label_text: String, position: Vector2, size: Vector2, font_size: int) -> Button:
+	var button := Button.new()
+	button.text = label_text
+	button.position = position
+	button.size = size
+	button.focus_mode = Control.FOCUS_NONE
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.add_theme_font_size_override("font_size", font_size)
+	button.add_theme_color_override("font_color", Color("#f3e6c8"))
+	button.add_theme_color_override("font_hover_color", Color.WHITE)
+	button.add_theme_color_override("font_pressed_color", Color("#ffe3a0"))
+	button.add_theme_stylebox_override("normal", _panel_style(Color(0.04, 0.03, 0.02, 0.70), Color(0.70, 0.49, 0.22, 0.82), 10, 2))
+	button.add_theme_stylebox_override("hover", _panel_style(Color(0.20, 0.13, 0.06, 0.82), Color("#efbe5d"), 10, 2))
+	button.add_theme_stylebox_override("pressed", _panel_style(Color(0.38, 0.24, 0.08, 0.94), Color("#ffe09b"), 10, 3))
+	parent.add_child(button)
+	return button
+
+func _set_virtual_direction(direction_name: String, pressed: bool) -> void:
+	if not virtual_move_state.has(direction_name):
+		return
+	virtual_move_state[direction_name] = pressed
+	if not is_instance_valid(player):
+		return
+	var virtual_direction := Vector2(
+		float(int(virtual_move_state["right"]) - int(virtual_move_state["left"])),
+		float(int(virtual_move_state["down"]) - int(virtual_move_state["up"])))
+	player.set_virtual_move(virtual_direction)
+
+func _touch_attack() -> void:
+	if is_instance_valid(player) and not game_over and not awaiting_upgrade and not paused_by_user:
+		player.perform_attack()
 
 func _build_upgrade_panel(root: Control) -> void:
 	var panel := _make_panel(root, Vector2(385.0, 680.0), Vector2(760.0, 332.0), Color.TRANSPARENT, Color.TRANSPARENT, 10, 0)
@@ -963,6 +1104,10 @@ func _on_concept_gallery_closed() -> void:
 func _update_hud() -> void:
 	if not is_instance_valid(player) or party_health_bars.is_empty():
 		return
+	if is_instance_valid(touch_gameplay_controls):
+		touch_gameplay_controls.visible = not game_over and not awaiting_upgrade and not paused_by_user
+	if is_instance_valid(touch_pause_button):
+		touch_pause_button.visible = not game_over and not awaiting_upgrade
 	var minutes := int(run_time / 60.0)
 	var seconds := int(run_time) % 60
 	var wave_label := "BOSS" if wave >= MAX_WAVE and not run_won else str(wave)

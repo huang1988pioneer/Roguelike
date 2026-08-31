@@ -5,7 +5,7 @@ supplied dark-fantasy cat roguelite concept.  The production view combines a
 rendered dungeon, generated transparent actors and props, ornate HUD artwork,
 dynamic combat, a detailed minimap, missions, inventory, and wave upgrades.
 
-![Current Godot runtime](docs/screenshots/gameplay-runtime-v3.png)
+![Current Godot runtime](docs/screenshots/gameplay-runtime-v4.png)
 
 ## Included
 
@@ -22,6 +22,8 @@ dynamic combat, a detailed minimap, missions, inventory, and wave upgrades.
   contact damage, minimap, missions, inventory, and functional upgrade cards
 - differentiated combat feedback: generated golden paw slash, violet magic
   trail, and cyan ice burst
+- enemies launch homing gold, violet, and cyan projectiles with impact damage,
+  hit flashes, and floating damage numbers
 - character-specific Q skills with area damage and a visible cooldown indicator
 - companion auto-attacks, floating damage/reward numbers, collectible dungeon
   loot (including a generated treasure chest), upgrade intermissions, final
@@ -57,6 +59,8 @@ Open the folder in Godot 4.7.x and press **Run Project**, or launch the local
 - `Esc` pauses or resumes the run
 - `R` restarts after defeat or victory
 - `G` opens the in-game concept gallery; `Esc` closes it
+- Android/iOS builds expose an on-screen D-pad, attack button, pause button,
+  and tappable character/skill controls
 
 ## Cross-platform exports
 
