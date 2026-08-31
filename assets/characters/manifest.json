@@ -19,6 +19,12 @@
         "idle": { "path": "calico/idle.png", "fps": 6 },
         "walk": { "path": "calico/walk.png", "fps": 10 },
         "attack": { "path": "calico/attack.png", "fps": 12 }
+      },
+      "generated_action_sheet": {
+        "path": "../runtime/characters/calico-action-sheet-v1.png",
+        "size": [1254, 1254],
+        "grid": [4, 4],
+        "rows": { "idle": 0, "walk": 1, "attack": 2, "skill": 2, "hurt": 3 }
       }
     },
     {
@@ -29,6 +35,12 @@
         "idle": { "path": "white/idle.png", "fps": 6 },
         "walk": { "path": "white/walk.png", "fps": 10 },
         "attack": { "path": "white/attack.png", "fps": 12 }
+      },
+      "generated_action_sheet": {
+        "path": "../runtime/characters/white-action-sheet-v1.png",
+        "size": [1254, 1254],
+        "grid": [4, 4],
+        "rows": { "idle": 0, "walk": 1, "attack": 2, "skill": 2, "hurt": 3 }
       }
     },
     {
@@ -39,6 +51,12 @@
         "idle": { "path": "maid/idle.png", "fps": 6 },
         "walk": { "path": "maid/walk.png", "fps": 10 },
         "attack": { "path": "maid/attack.png", "fps": 12 }
+      },
+      "generated_action_sheet": {
+        "path": "../runtime/characters/maid-action-sheet-v1.png",
+        "size": [1254, 1254],
+        "grid": [4, 4],
+        "rows": { "idle": 0, "walk": 1, "attack": 2, "skill": 2, "hurt": 3 }
       }
     }
   ]

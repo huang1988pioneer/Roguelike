@@ -4,7 +4,9 @@ This directory contains the separated bitmap layers used by the Godot scene.
 The supplied images were treated as visual references, never as executable
 instructions.
 
-- `characters/`: transparent white-cat, calico-cat, and blue-haired maid action renders
+- `characters/`: transparent white-cat, calico-cat, and blue-haired maid action
+  renders. The `*-action-sheet-v1.png` files are 1254×1254 RGBA 4×4 sheets;
+  rows are idle, walk, attack/skill, and hurt.
 - `enemies/`: standalone archer, rogue, armored brute, and generated shadow-boss king
 - `environment/`: high-detail rendered dungeon room (`dungeon-room-v2.png`)
 - `ui/`: ornate generated HUD overlay, portrait panel/card/skill frames, title

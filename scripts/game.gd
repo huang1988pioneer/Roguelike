@@ -538,6 +538,7 @@ func _cast_skill() -> void:
 		_show_toast("技能冷卻中 %.1f 秒" % skill_cooldown)
 		return
 	skill_cooldown = SKILL_COOLDOWN
+	player.play_action(&"skill", 0.72)
 	var character_id := String(characters[selected_index]["id"])
 	var skill_reach := 178.0
 	var damage_multiplier := 1.55

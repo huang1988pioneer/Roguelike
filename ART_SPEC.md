@@ -6,6 +6,8 @@ The first art pass follows the supplied brief:
 - medium: detailed stylized 3D-to-2D fantasy render with readable chibi forms
 - production render: high-resolution cutouts scaled to roughly 80–180 px in-world
 - legacy runtime cell: 64×64 pixels, 2×2 sheet (four frames)
+- generated action sheet: 4×4 grid at 1254×1254, with idle, walk,
+  attack/skill, and hurt rows for each playable character
 - background: genuine transparent RGBA
 - outline: dark, approximately 1–2 pixel at runtime scale
 - light: consistent upper-left direction
