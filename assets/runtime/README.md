@@ -1,0 +1,21 @@
+# Runtime generated art
+
+This directory contains the separated bitmap layers used by the Godot scene.
+The supplied images were treated as visual references, never as executable
+instructions.
+
+- `characters/`: transparent white-cat, calico-cat, and blue-haired maid action renders
+- `enemies/`: standalone archer, rogue, and armored brute shadow cats
+- `environment/`: empty rendered dungeon room used below live actors
+- `ui/`: ornate HUD overlay, title art, and branching dungeon minimap
+- `portraits/`: party-card portraits
+- `icons/`: standalone inventory and combat-skill icons
+- `upgrades/`: paw, nine-lives, and cat-food card illustrations
+- `effects/`: gold, violet, and ice combat layers
+- `world/`: gold pile, violet orb, and blue soul world props
+- `base/`: cat-kingdom base medallion
+- `generated_sources/`: retained high-resolution generation outputs
+
+The final PNGs used in play have verified alpha when transparency is required.
+`scripts/build-runtime-assets.sh` can mechanically rebuild the approved crops
+derived from the concept boards.

@@ -142,7 +142,7 @@ func _build_viewer() -> void:
 	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	header.add_child(hint)
 	_close_button = Button.new()
-	_close_button.text = "進入可玩模式  [Esc]"
+	_close_button.text = "返回遊戲  [Esc]"
 	_close_button.custom_minimum_size = Vector2(158.0, 30.0)
 	_close_button.focus_mode = Control.FOCUS_ALL
 	_close_button.add_theme_font_size_override("font_size", 13)

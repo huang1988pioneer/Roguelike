@@ -1,61 +1,225 @@
 extends Node2D
 class_name RoguelikeArena
 
-## A deterministic, code-drawn placeholder dungeon. It keeps the prototype
-## playable before a final tileset is generated, while preserving the same
-## dark navy / cyan visual language as the character sheets.
+## Runtime implementation of the concept-art dungeon.  A production-resolution
+## pre-rendered room supplies the stone, moss, props, light, and depth.  The
+## procedural drawing path remains as a fallback if the texture is unavailable.
 
-var arena_size := Vector2(1152.0, 720.0)
-const TILE_SIZE := 48.0
+const DUNGEON_BACKGROUND: Texture2D = preload("res://assets/runtime/environment/dungeon-room-v1.png")
+
+var arena_size := Vector2(1536.0, 1024.0)
+var play_area := Rect2(294.0, 54.0, 900.0, 612.0)
+var _elapsed := 0.0
+var _redraw_clock := 0.0
+
+const TILE_SIZE := 42.0
+const FLOOR_A := Color("#181a19")
+const FLOOR_B := Color("#1d201d")
+const MORTAR := Color("#0e100f")
+const BRONZE := Color("#8d6228")
+const GOLD := Color("#e6a83d")
+const CYAN := Color("#55d9ff")
+const VIOLET := Color("#a24cff")
 
 func _ready() -> void:
 	z_index = -20
+	_update_layout(get_viewport_rect().size)
 	queue_redraw()
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_elapsed += delta
+	_redraw_clock += delta
 	var viewport_size := get_viewport_rect().size
 	if viewport_size != arena_size and viewport_size.x > 0.0 and viewport_size.y > 0.0:
-		arena_size = viewport_size
+		_update_layout(viewport_size)
+		queue_redraw()
+	elif _redraw_clock >= 1.0 / 24.0:
+		_redraw_clock = 0.0
 		queue_redraw()
 
+func _update_layout(viewport_size: Vector2) -> void:
+	arena_size = viewport_size
+	var scale_factor := viewport_size / Vector2(1536.0, 1024.0)
+	play_area = Rect2(Vector2(294.0, 54.0) * scale_factor, Vector2(900.0, 612.0) * scale_factor)
+
+func get_play_area() -> Rect2:
+	return play_area
+
 func _draw() -> void:
-	# Deep background and a subtle tile grid make movement readable without a
-	# generated tileset yet.
-	draw_rect(Rect2(Vector2.ZERO, arena_size), Color("#090d1a"))
-	var columns := int(ceil(arena_size.x / TILE_SIZE))
-	var rows := int(ceil(arena_size.y / TILE_SIZE))
-	for y in range(rows):
-		for x in range(columns):
-			var base := Color("#141b31") if (x + y) % 2 == 0 else Color("#11172a")
-			var tile_rect := Rect2(Vector2(x * TILE_SIZE, y * TILE_SIZE), Vector2(TILE_SIZE, TILE_SIZE))
-			draw_rect(tile_rect, base)
-			draw_line(tile_rect.position, tile_rect.position + Vector2(TILE_SIZE, 0.0), Color("#202943"), 1.0)
-			draw_line(tile_rect.position, tile_rect.position + Vector2(0.0, TILE_SIZE), Color("#202943"), 1.0)
+	draw_rect(Rect2(Vector2.ZERO, arena_size), Color("#070807"))
+	if DUNGEON_BACKGROUND != null:
+		draw_texture_rect(DUNGEON_BACKGROUND, play_area, false)
+		# A restrained grade joins the rendered room to the near-black HUD.
+		draw_rect(play_area, Color(0.02, 0.018, 0.012, 0.08), true)
+		draw_rect(play_area, Color(0.66, 0.42, 0.14, 0.72), false, 2.0)
+	else:
+		_draw_floor()
+		_draw_walls()
+		_draw_environment_props()
+		_draw_lighting()
 
-	# Main room and two side chambers, outlined like a simple dungeon blueprint.
-	var main_room := Rect2(Vector2(216.0, 144.0), Vector2(720.0, 432.0))
-	var left_room := Rect2(Vector2(72.0, 264.0), Vector2(144.0, 192.0))
-	var right_room := Rect2(Vector2(936.0, 264.0), Vector2(144.0, 192.0))
-	for room in [main_room, left_room, right_room]:
-		draw_rect(room, Color("#192440"), true)
-		draw_rect(room, Color("#344b78"), false, 3.0)
+func _draw_floor() -> void:
+	draw_rect(play_area, Color("#111310"), true)
+	var columns := int(ceil(play_area.size.x / TILE_SIZE))
+	var rows := int(ceil(play_area.size.y / TILE_SIZE))
+	for row in range(rows):
+		for column in range(columns):
+			var origin := play_area.position + Vector2(column * TILE_SIZE, row * TILE_SIZE)
+			var inset := 1.0 + float((column * 7 + row * 11) % 3)
+			var tile_rect := Rect2(origin + Vector2(inset, inset), Vector2(TILE_SIZE - inset * 2.0, TILE_SIZE - inset * 2.0))
+			var color := FLOOR_A if (column + row) % 2 == 0 else FLOOR_B
+			color = color.lightened(float((column * 13 + row * 5) % 4) * 0.012)
+			draw_rect(tile_rect, color, true)
+			draw_rect(tile_rect, MORTAR, false, 1.0)
+			if (column * 17 + row * 23) % 11 == 0:
+				var crack_start := tile_rect.position + Vector2(tile_rect.size.x * 0.25, tile_rect.size.y * 0.2)
+				draw_polyline(PackedVector2Array([
+					crack_start,
+					crack_start + Vector2(8.0, 7.0),
+					crack_start + Vector2(5.0, 17.0),
+					crack_start + Vector2(13.0, 25.0)
+				]), Color("#090a09"), 1.4)
+			if (column * 5 + row * 19) % 17 == 0:
+				draw_circle(tile_rect.position + tile_rect.size * 0.72, 4.0, Color(0.15, 0.25, 0.10, 0.32))
 
-	# Doorway/corridor accents.
-	draw_rect(Rect2(Vector2(168.0, 336.0), Vector2(96.0, 48.0)), Color("#1b2948"), true)
-	draw_rect(Rect2(Vector2(888.0, 336.0), Vector2(96.0, 48.0)), Color("#1b2948"), true)
-	draw_line(Vector2(216.0, 336.0), Vector2(264.0, 336.0), Color("#5b80c9"), 2.0)
-	draw_line(Vector2(888.0, 336.0), Vector2(936.0, 336.0), Color("#5b80c9"), 2.0)
+	var center := play_area.get_center()
+	draw_circle(center, 76.0, Color(0.03, 0.04, 0.035, 0.55))
+	draw_arc(center, 74.0, 0.0, TAU, 64, Color(0.50, 0.36, 0.18, 0.38), 2.0)
+	draw_arc(center, 55.0, 0.0, TAU, 48, Color(0.23, 0.42, 0.47, 0.28), 1.5)
+	for spoke in range(8):
+		var direction := Vector2.from_angle(TAU * float(spoke) / 8.0)
+		draw_line(center + direction * 55.0, center + direction * 72.0, Color(0.55, 0.42, 0.21, 0.34), 2.0)
 
-	# A few static rune points provide orientation and a focal point.
-	for point in [Vector2(312.0, 216.0), Vector2(840.0, 216.0), Vector2(312.0, 504.0), Vector2(840.0, 504.0)]:
-		draw_circle(point, 9.0, Color("#1e4d78"))
-		draw_circle(point, 4.0, Color("#51d4e8"))
-		draw_arc(point, 15.0, 0.0, TAU, 24, Color("#2d7690"), 1.0)
+func _draw_walls() -> void:
+	var thickness := 22.0
+	var top_wall := Rect2(play_area.position - Vector2(10.0, 20.0), Vector2(play_area.size.x + 20.0, thickness))
+	var left_wall := Rect2(play_area.position - Vector2(12.0, 0.0), Vector2(thickness, play_area.size.y + 8.0))
+	var right_wall := Rect2(Vector2(play_area.end.x - 10.0, play_area.position.y), Vector2(thickness, play_area.size.y + 8.0))
+	for wall in [top_wall, left_wall, right_wall]:
+		draw_rect(wall, Color("#24211c"), true)
+		draw_rect(wall, Color("#0b0c0b"), false, 3.0)
 
-	# Player spawn marker.
-	var center := arena_size * 0.5
-	draw_circle(center + Vector2(0.0, 22.0), 34.0, Color(0.02, 0.05, 0.12, 0.55))
-	draw_arc(center + Vector2(0.0, 22.0), 36.0, 0.0, TAU, 40, Color("#355d98"), 2.0)
+	var block_width := 52.0
+	var block_count := int(ceil(top_wall.size.x / block_width))
+	for block in range(block_count):
+		var block_rect := Rect2(top_wall.position + Vector2(block * block_width, 1.0), Vector2(block_width - 2.0, thickness - 2.0))
+		draw_rect(block_rect, Color("#302c24").lightened(float(block % 3) * 0.025), true)
+		draw_rect(block_rect, Color("#171612"), false, 1.0)
 
-	# Outer frame.
-	draw_rect(Rect2(Vector2(12.0, 12.0), arena_size - Vector2(24.0, 24.0)), Color("#26375e"), false, 2.0)
+	for side_x in [left_wall.position.x, right_wall.position.x]:
+		var count := int(ceil(left_wall.size.y / 44.0))
+		for block in range(count):
+			var block_rect := Rect2(Vector2(side_x + 1.0, play_area.position.y + block * 44.0), Vector2(thickness - 2.0, 42.0))
+			draw_rect(block_rect, Color("#2b2821").lightened(float((block + 1) % 3) * 0.018), true)
+			draw_rect(block_rect, Color("#14130f"), false, 1.0)
+
+	for pillar_position in [
+		play_area.position + Vector2(15.0, 22.0),
+		Vector2(play_area.end.x - 15.0, play_area.position.y + 22.0),
+		Vector2(play_area.position.x + 15.0, play_area.end.y - 22.0),
+		play_area.end - Vector2(15.0, 22.0)
+	]:
+		_draw_pillar(pillar_position)
+
+func _draw_pillar(position: Vector2) -> void:
+	draw_circle(position + Vector2(3.0, 8.0), 24.0, Color(0.0, 0.0, 0.0, 0.48))
+	draw_rect(Rect2(position - Vector2(16.0, 24.0), Vector2(32.0, 48.0)), Color("#343026"), true)
+	draw_rect(Rect2(position - Vector2(19.0, 27.0), Vector2(38.0, 9.0)), Color("#4a402d"), true)
+	draw_rect(Rect2(position - Vector2(19.0, -18.0), Vector2(38.0, 9.0)), Color("#211e19"), true)
+	draw_circle(position, 7.0, Color("#151712"))
+	draw_arc(position, 8.0, 0.0, TAU, 20, BRONZE, 1.3)
+
+func _draw_environment_props() -> void:
+	var chest_position := play_area.position + Vector2(play_area.size.x * 0.43, 38.0)
+	_draw_chest(chest_position)
+	for offset in [Vector2(42.0, 18.0), Vector2(54.0, 25.0), Vector2(35.0, 30.0)]:
+		draw_circle(chest_position + offset, 5.0, Color("#d6962e"))
+		draw_arc(chest_position + offset, 5.0, 0.0, TAU, 16, Color("#ffcf62"), 1.0)
+
+	_draw_shrine(play_area.position + Vector2(play_area.size.x - 98.0, 82.0))
+	_draw_crystals(play_area.position + Vector2(78.0, play_area.size.y - 72.0), VIOLET)
+	_draw_pot(play_area.position + Vector2(92.0, 92.0))
+	_draw_pot(play_area.position + Vector2(120.0, 104.0))
+	_draw_crate(play_area.position + Vector2(play_area.size.x - 84.0, play_area.size.y - 76.0))
+	_draw_brazier(play_area.position + Vector2(56.0, 48.0), 0.0)
+	_draw_brazier(Vector2(play_area.end.x - 58.0, play_area.position.y + 48.0), 1.7)
+
+func _draw_chest(position: Vector2) -> void:
+	draw_rect(Rect2(position + Vector2(-30.0, -2.0), Vector2(60.0, 34.0)), Color("#5b3518"), true)
+	draw_rect(Rect2(position + Vector2(-31.0, -3.0), Vector2(62.0, 35.0)), Color("#1a120c"), false, 3.0)
+	draw_arc(position + Vector2(0.0, -1.0), 30.0, PI, TAU, 28, Color("#84532a"), 13.0)
+	draw_arc(position + Vector2(0.0, -1.0), 31.0, PI, TAU, 28, Color("#1a120c"), 3.0)
+	draw_line(position + Vector2(0.0, -31.0), position + Vector2(0.0, 31.0), BRONZE, 5.0)
+	draw_rect(Rect2(position + Vector2(-6.0, 9.0), Vector2(12.0, 14.0)), GOLD, true)
+
+func _draw_shrine(position: Vector2) -> void:
+	var pulse := 0.82 + sin(_elapsed * 2.2) * 0.12
+	draw_circle(position, 52.0, Color(0.05, 0.60, 0.95, 0.08 * pulse))
+	draw_circle(position, 32.0, Color(0.12, 0.75, 1.0, 0.12 * pulse))
+	draw_rect(Rect2(position - Vector2(25.0, 20.0), Vector2(50.0, 42.0)), Color("#202a2d"), true)
+	draw_rect(Rect2(position - Vector2(28.0, 23.0), Vector2(56.0, 48.0)), Color("#49606a"), false, 3.0)
+	var crystal := PackedVector2Array([
+		position + Vector2(0.0, -34.0),
+		position + Vector2(14.0, -8.0),
+		position + Vector2(8.0, 18.0),
+		position + Vector2(-8.0, 18.0),
+		position + Vector2(-14.0, -8.0)
+	])
+	draw_colored_polygon(crystal, Color(0.18, 0.72, 1.0, 0.88))
+	draw_polyline(PackedVector2Array([crystal[0], crystal[1], crystal[2], crystal[3], crystal[4], crystal[0]]), CYAN, 2.0)
+	draw_line(position + Vector2(0.0, -32.0), position + Vector2(0.0, 16.0), Color("#d3f7ff"), 2.0)
+
+func _draw_crystals(position: Vector2, color: Color) -> void:
+	for crystal_data in [
+		[Vector2(-22.0, 8.0), 28.0, -0.18],
+		[Vector2(0.0, 0.0), 42.0, 0.08],
+		[Vector2(24.0, 12.0), 24.0, 0.24]
+	]:
+		var base: Vector2 = position + crystal_data[0]
+		var height: float = crystal_data[1]
+		var lean: float = crystal_data[2]
+		var polygon := PackedVector2Array([
+			base + Vector2(-8.0, 8.0),
+			base + Vector2(lean * height, -height),
+			base + Vector2(9.0, 8.0),
+			base + Vector2(3.0, 15.0),
+			base + Vector2(-5.0, 15.0)
+		])
+		draw_colored_polygon(polygon, Color(color.r, color.g, color.b, 0.78))
+		draw_polyline(PackedVector2Array([polygon[0], polygon[1], polygon[2], polygon[3], polygon[4], polygon[0]]), color.lightened(0.25), 1.5)
+	draw_circle(position + Vector2(0.0, 8.0), 44.0, Color(color.r, color.g, color.b, 0.08))
+
+func _draw_brazier(position: Vector2, phase: float) -> void:
+	var flicker := sin(_elapsed * 9.0 + phase) * 3.0
+	draw_circle(position, 48.0 + flicker, Color(1.0, 0.42, 0.06, 0.055))
+	draw_rect(Rect2(position + Vector2(-18.0, 8.0), Vector2(36.0, 13.0)), Color("#3b3025"), true)
+	draw_arc(position + Vector2(0.0, 5.0), 20.0, 0.0, PI, 20, BRONZE, 4.0)
+	var flame := PackedVector2Array([
+		position + Vector2(-11.0, 5.0),
+		position + Vector2(-4.0, -18.0 - flicker),
+		position + Vector2(1.0, -9.0),
+		position + Vector2(7.0, -29.0 + flicker),
+		position + Vector2(13.0, 5.0)
+	])
+	draw_colored_polygon(flame, Color("#ff7a18"))
+	draw_colored_polygon(PackedVector2Array([
+		position + Vector2(-4.0, 4.0),
+		position + Vector2(1.0, -13.0),
+		position + Vector2(7.0, 4.0)
+	]), Color("#ffe57a"))
+
+func _draw_pot(position: Vector2) -> void:
+	draw_circle(position + Vector2(0.0, 6.0), 14.0, Color("#49301d"))
+	draw_rect(Rect2(position + Vector2(-10.0, -11.0), Vector2(20.0, 7.0)), Color("#744824"), true)
+	draw_arc(position + Vector2(0.0, 5.0), 14.0, 0.0, TAU, 24, Color("#1e1710"), 2.0)
+
+func _draw_crate(position: Vector2) -> void:
+	draw_rect(Rect2(position - Vector2(24.0, 24.0), Vector2(48.0, 48.0)), Color("#56371d"), true)
+	draw_rect(Rect2(position - Vector2(24.0, 24.0), Vector2(48.0, 48.0)), Color("#1b140d"), false, 3.0)
+	draw_line(position - Vector2(20.0, 20.0), position + Vector2(20.0, 20.0), Color("#8a5c2d"), 4.0)
+	draw_line(position + Vector2(20.0, -20.0), position - Vector2(20.0, -20.0), Color("#8a5c2d"), 4.0)
+
+func _draw_lighting() -> void:
+	draw_rect(Rect2(Vector2(play_area.position.x - 8.0, 0.0), Vector2(8.0, arena_size.y)), Color(0.0, 0.0, 0.0, 0.62))
+	draw_rect(Rect2(Vector2(play_area.end.x, 0.0), Vector2(8.0, arena_size.y)), Color(0.0, 0.0, 0.0, 0.62))
+	draw_rect(play_area, Color("#a17432"), false, 2.0)

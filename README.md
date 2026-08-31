@@ -1,37 +1,44 @@
-# Roguelike player art prototype
+# 喵影地牢 Roguelike
 
-This checkout contains a small, executable Godot 4 prototype built around the
-first consistent player-art pass for a 2D top-down roguelike. The repository
-started without an existing game project; the current scene is deliberately a
-focused vertical slice rather than a claim that the full production game is
-finished.
+This checkout contains a playable Godot 4 vertical slice that implements the
+supplied dark-fantasy cat roguelite concept.  The production view combines a
+rendered dungeon, generated transparent actors and props, ornate HUD artwork,
+dynamic combat, a detailed minimap, missions, inventory, and wave upgrades.
+
+![Current Godot runtime](docs/screenshots/gameplay-runtime-v2.png)
 
 ## Included
 
 - 3 playable characters: 三花貓, 白貓, 藍髮女僕
-- 3 animation states each: `idle`, `walk`, `attack`
-- 4 frames per state, arranged as a 2×2 sheet
-- runtime PNGs are 128×128 RGBA (64×64 per frame)
-- high-resolution sources and the shared character anchor sheet
+- high-resolution transparent action renders for all 3 playable characters
+- 3 legacy animation states each: `idle`, `walk`, `attack`, retained as a
+  functional fallback
+- 3 independently generated shadow-cat enemy renders: archer, rogue, brute
+- generated dungeon room, ornate full-screen HUD, detailed branching minimap,
+  upgrade cards, skill/item icons, cat-kingdom base badge, and world loot
 - machine-readable inventory at [`assets/characters/manifest.json`](assets/characters/manifest.json)
-- code-drawn dungeon arena, enemy wave loop, contact damage, and HUD
+- concept-driven dark dungeon arena, three enemy archetypes, wave loop,
+  contact damage, minimap, missions, inventory, and functional upgrade cards
+- differentiated combat feedback: golden claw arc, violet magic trail, and
+  cyan ice burst
 - high-detail art-direction boards for the gameplay composition, dungeon
   environment, UI kit, combat effects, and enemy roster in
   [`assets/concepts/`](assets/concepts/)
 
-## Godot import
+## Runtime image pipeline
 
-For each runtime sheet, use a `Sprite2D` or `AnimatedSprite2D` with two
-horizontal and two vertical frames. Set the project or texture filter to
-**Nearest** and disable repeat. Suggested frame rates are in the manifest.
+Production bitmap assets live under [`assets/runtime/`](assets/runtime/).
+The game loads the character/enemy cutouts directly into `Sprite2D`, while the
+legacy 64×64 sheets remain available if frame animation is preferred. The HUD,
+minimap, upgrade art, combat effects, and loot are separate layers, so gameplay
+state remains interactive instead of being baked into one screenshot.
 
 The art constraints and the background-cleaning workflow are recorded in
 [`ART_SPEC.md`](ART_SPEC.md). The concept boards in
-[`assets/concepts/README.md`](assets/concepts/README.md) are visual targets and
-are available in the in-game concept gallery. The latest gameplay board opens
-automatically at launch; press **Esc** to enter the playable slice or **G** to
-reopen the gallery. The next natural production pass is Hurt/Death/Roll, then
-transparent tiles, UI components, and combat effects.
+[`assets/concepts/README.md`](assets/concepts/README.md) remain available in
+the in-game gallery for comparison. `scripts/build-runtime-assets.sh` rebuilds
+the crops derived from the approved concept boards; generated standalone assets
+are documented in [`assets/runtime/README.md`](assets/runtime/README.md).
 
 ## Run
 

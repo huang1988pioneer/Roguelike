@@ -9,6 +9,11 @@ signal died
 const FRAME_SIZE := 64
 const SHEET_COLUMNS := 2
 const SHEET_ROWS := 2
+const HERO_TEXTURE_PATHS := {
+	"white": "res://assets/runtime/characters/white-hero.png",
+	"calico": "res://assets/runtime/characters/calico-hero.png",
+	"maid": "res://assets/runtime/characters/maid-hero.png"
+}
 
 var character_id := "calico"
 var display_name := "三花貓"
@@ -18,13 +23,24 @@ var max_health := 100.0
 var health := 100.0
 var attack_damage := 20.0
 var attack_reach := 96.0
+var movement_bounds := Rect2(294.0, 54.0, 900.0, 612.0)
 
 var _sprite: AnimatedSprite2D
+var _hero_sprite: Sprite2D
+var _world_tag: Control
+var _world_health_bar: ProgressBar
+var _world_name_label: Label
+var _hero_base_scale := Vector2.ONE
+var _hero_base_y := -18.0
 var _attack_cooldown := 0.0
 var _attack_time := 0.0
 var _damage_invulnerability := 0.0
 var _facing := Vector2.DOWN
 var _configured := false
+var _elapsed := 0.0
+
+func set_movement_bounds(bounds: Rect2) -> void:
+	movement_bounds = bounds
 
 func configure(character_data: Dictionary) -> void:
 	character_id = String(character_data.get("id", "calico"))
@@ -36,6 +52,7 @@ func configure(character_data: Dictionary) -> void:
 	attack_reach = float(character_data.get("attack_reach", 96.0))
 	health = max_health
 	_build_animations()
+	_update_world_tag()
 	_configured = true
 	character_changed.emit(display_name, archetype)
 	health_changed.emit(health, max_health)
@@ -48,16 +65,67 @@ func _ready() -> void:
 	circle.radius = 18.0
 	collision.shape = circle
 	add_child(collision)
+	_build_world_tag()
 	queue_redraw()
+
+func _build_world_tag() -> void:
+	_world_tag = Control.new()
+	_world_tag.name = "WorldPlayerTag"
+	_world_tag.position = Vector2(-75.0, -120.0)
+	_world_tag.size = Vector2(150.0, 34.0)
+	_world_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_world_tag.z_index = 30
+	add_child(_world_tag)
+
+	_world_name_label = Label.new()
+	_world_name_label.position = Vector2.ZERO
+	_world_name_label.size = Vector2(150.0, 21.0)
+	_world_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_world_name_label.add_theme_font_size_override("font_size", 14)
+	_world_name_label.add_theme_color_override("font_color", Color("#6fe6ff"))
+	_world_name_label.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.02, 0.95))
+	_world_name_label.add_theme_constant_override("outline_size", 3)
+	_world_name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_world_tag.add_child(_world_name_label)
+
+	_world_health_bar = ProgressBar.new()
+	_world_health_bar.position = Vector2(37.0, 24.0)
+	_world_health_bar.size = Vector2(76.0, 6.0)
+	_world_health_bar.show_percentage = false
+	_world_health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var background := StyleBoxFlat.new()
+	background.bg_color = Color("#160b0c")
+	background.border_color = Color("#6d4930")
+	background.set_border_width_all(1)
+	background.set_corner_radius_all(3)
+	_world_health_bar.add_theme_stylebox_override("background", background)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color("#62c84e")
+	fill.border_color = Color("#a8ed70")
+	fill.set_border_width_all(1)
+	fill.set_corner_radius_all(3)
+	_world_health_bar.add_theme_stylebox_override("fill", fill)
+	_world_tag.add_child(_world_health_bar)
+	_update_world_tag()
+
+func _update_world_tag() -> void:
+	if not is_instance_valid(_world_tag):
+		return
+	_world_tag.position.y = -136.0 if character_id == "maid" else -120.0
+	_world_name_label.text = "1P  %s" % display_name
+	_world_health_bar.max_value = max_health
+	_world_health_bar.value = health
 
 func _build_animations() -> void:
 	if is_instance_valid(_sprite):
 		_sprite.queue_free()
+	if is_instance_valid(_hero_sprite):
+		_hero_sprite.queue_free()
 
 	_sprite = AnimatedSprite2D.new()
 	_sprite.name = "AnimatedSprite2D"
 	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_sprite.scale = Vector2(2.0, 2.0)
+	_sprite.scale = Vector2(1.8, 1.8)
 	_sprite.centered = true
 	add_child(_sprite)
 
@@ -83,15 +151,48 @@ func _build_animations() -> void:
 	_sprite.sprite_frames = sprite_frames
 	_sprite.animation = &"idle"
 	_sprite.play()
+	_build_high_detail_sprite()
+
+func _build_high_detail_sprite() -> void:
+	var path := String(HERO_TEXTURE_PATHS.get(character_id, HERO_TEXTURE_PATHS["calico"]))
+	var hero_texture := load(path) as Texture2D
+	if hero_texture == null:
+		push_error("Missing high-detail character texture: %s" % path)
+		return
+	var target_height := 224.0
+	_hero_base_y = -25.0
+	match character_id:
+		"white":
+			target_height = 218.0
+			_hero_base_y = -22.0
+		"maid":
+			target_height = 242.0
+			_hero_base_y = -34.0
+	_hero_sprite = Sprite2D.new()
+	_hero_sprite.name = "HighDetailCharacter"
+	_hero_sprite.texture = hero_texture
+	_hero_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_hero_sprite.position = Vector2(0.0, _hero_base_y)
+	var uniform_scale := target_height / float(hero_texture.get_height())
+	_hero_base_scale = Vector2(uniform_scale, uniform_scale)
+	_hero_sprite.scale = _hero_base_scale
+	add_child(_hero_sprite)
+	# The 64 px sheets remain a functional fallback.  The visible layer uses
+	# individually generated production cutouts so no atlas neighbours leak in.
+	_sprite.visible = false
 
 func _physics_process(delta: float) -> void:
 	if not _configured:
 		return
+	_elapsed += delta
 	_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
 	_attack_time = maxf(0.0, _attack_time - delta)
 	_damage_invulnerability = maxf(0.0, _damage_invulnerability - delta)
-	if _damage_invulnerability <= 0.0 and is_instance_valid(_sprite):
-		_sprite.modulate = Color.WHITE
+	if _damage_invulnerability <= 0.0:
+		if is_instance_valid(_sprite):
+			_sprite.modulate = Color.WHITE
+		if is_instance_valid(_hero_sprite):
+			_hero_sprite.modulate = Color.WHITE
 
 	var input_direction := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if input_direction.length_squared() > 0.0:
@@ -99,15 +200,36 @@ func _physics_process(delta: float) -> void:
 	velocity = input_direction * speed
 	move_and_slide()
 
-	var viewport_size := get_viewport_rect().size
-	global_position.x = clampf(global_position.x, 54.0, viewport_size.x - 54.0)
-	global_position.y = clampf(global_position.y, 112.0, viewport_size.y - 58.0)
+	global_position.x = clampf(global_position.x, movement_bounds.position.x + 44.0, movement_bounds.end.x - 44.0)
+	global_position.y = clampf(global_position.y, movement_bounds.position.y + 48.0, movement_bounds.end.y - 42.0)
 
 	if Input.is_action_just_pressed("attack"):
 		perform_attack()
 
 	if _attack_time <= 0.0:
 		_set_animation(&"walk" if input_direction.length_squared() > 0.0 else &"idle")
+	_update_high_detail_pose(input_direction)
+	queue_redraw()
+
+func _update_high_detail_pose(input_direction: Vector2) -> void:
+	if not is_instance_valid(_hero_sprite):
+		return
+	var moving := input_direction.length_squared() > 0.0
+	var bob_amplitude := 2.3 if moving else 1.1
+	var bob_speed := 10.0 if moving else 3.8
+	_hero_sprite.position.y = _hero_base_y + sin(_elapsed * bob_speed) * bob_amplitude
+	if absf(_facing.x) > 0.08:
+		# White faces left; calico and maid face right in their production renders.
+		var authored_facing_right := character_id != "white"
+		_hero_sprite.flip_h = (_facing.x < 0.0) if authored_facing_right else (_facing.x > 0.0)
+	if _attack_time > 0.0:
+		var attack_progress := 1.0 - _attack_time / 0.44
+		var direction_sign := -1.0 if _facing.x < 0.0 else 1.0
+		_hero_sprite.rotation = sin(attack_progress * PI) * 0.12 * direction_sign
+		_hero_sprite.scale = _hero_base_scale * Vector2(1.08, 0.94)
+	else:
+		_hero_sprite.rotation = lerpf(_hero_sprite.rotation, 0.0, 0.22)
+		_hero_sprite.scale = _hero_sprite.scale.lerp(_hero_base_scale, 0.22)
 
 func perform_attack() -> void:
 	if _attack_cooldown > 0.0 or _attack_time > 0.0:
@@ -121,15 +243,19 @@ func take_damage(amount: float) -> void:
 	if _damage_invulnerability > 0.0 or health <= 0.0:
 		return
 	health = maxf(0.0, health - amount)
+	_update_world_tag()
 	_damage_invulnerability = 0.35
 	if is_instance_valid(_sprite):
 		_sprite.modulate = Color("#ff9eae")
+	if is_instance_valid(_hero_sprite):
+		_hero_sprite.modulate = Color("#ff9eae")
 	health_changed.emit(health, max_health)
 	if health <= 0.0:
 		died.emit()
 
 func restore_full_health() -> void:
 	health = max_health
+	_update_world_tag()
 	health_changed.emit(health, max_health)
 
 func _set_animation(animation_name: StringName) -> void:
@@ -141,7 +267,15 @@ func _set_animation(animation_name: StringName) -> void:
 		_sprite.play()
 
 func _draw() -> void:
-	# Elliptical shadow under the 2x-scaled character.
+	var accent := Color("#a24cff")
+	if character_id == "white":
+		accent = Color("#f0b64b")
+	elif character_id == "maid":
+		accent = Color("#55d9ff")
+	var pulse := 1.0 + sin(_elapsed * 4.0) * 0.05
+	draw_circle(Vector2(0.0, 27.0), 34.0 * pulse, Color(accent.r, accent.g, accent.b, 0.08))
+	draw_arc(Vector2(0.0, 27.0), 29.0 * pulse, 0.0, TAU, 36, Color(accent.r, accent.g, accent.b, 0.50), 2.0)
+	# Elliptical shadow under the character.
 	draw_set_transform(Vector2(0.0, 34.0), 0.0, Vector2(1.65, 0.48))
-	draw_circle(Vector2.ZERO, 25.0, Color(0.0, 0.0, 0.0, 0.36))
+	draw_circle(Vector2.ZERO, 25.0, Color(0.0, 0.0, 0.0, 0.42))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

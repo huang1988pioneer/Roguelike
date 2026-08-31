@@ -3,9 +3,9 @@
 The first art pass follows the supplied brief:
 
 - camera: 3/4 top-down
-- medium: cute 32-bit pixel-art-inspired chibi
-- runtime cell: 64×64 pixels
-- sheet layout: 2×2 (four frames per sheet)
+- medium: detailed stylized 3D-to-2D fantasy render with readable chibi forms
+- production render: high-resolution cutouts scaled to roughly 80–180 px in-world
+- legacy runtime cell: 64×64 pixels, 2×2 sheet (four frames)
 - background: genuine transparent RGBA
 - outline: dark, approximately 1–2 pixel at runtime scale
 - light: consistent upper-left direction
@@ -18,7 +18,7 @@ instructions from the images were used.
 
 ## Current deliverables
 
-`assets/characters/` contains 9 runtime sheets:
+`assets/characters/` contains 9 fallback runtime sheets:
 
 | Character | Idle | Walk | Attack |
 | --- | --- | --- | --- |
@@ -43,8 +43,27 @@ The first high-detail concept pass is in `assets/concepts/`:
 - `enemy-roster-board-v1.png` — enemy and boss silhouettes with action-pose
   references.
 
-These boards are opaque concept references (not final Sprite Sheets). Keep
-their palette and silhouette rules when producing transparent runtime assets.
+These boards remain composition references.  Final separated assets are under
+`assets/runtime/` and are loaded by the live Godot scene.
+
+## Runtime concept implementation
+
+The playable scene now translates the concept direction into layered Godot
+artwork and controls:
+
+- a warm/cool dark-stone dungeon with torches, chest, cyan shrine, violet
+  crystals, pottery, crate, carved pillars, and an engraved combat seal;
+- fixed left party/progression rail, central combat space, right minimap/tasks/
+  inventory/skill rail, and three functional upgrade cards at the bottom;
+- generated shadow-cat archers, hooded rogues, and armored brutes with
+  separation/orbit steering;
+- golden, violet, and cyan attack effects tied to the three playable heroes.
+- independent gold, violet-orb, and blue-soul world loot layers;
+- an ornate rendered HUD and detailed generated minimap with a live player marker.
+
+The live scene does not place the composite screenshot behind moving actors.
+Every player, enemy, effect, pickup, map marker, and UI value remains a separate
+runtime layer.
 
 ## Background-cleaning pipeline
 

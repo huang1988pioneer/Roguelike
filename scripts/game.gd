@@ -4,49 +4,101 @@ const Arena = preload("res://scripts/arena.gd")
 const Player = preload("res://scripts/player.gd")
 const Enemy = preload("res://scripts/enemy.gd")
 const ConceptGallery = preload("res://scripts/concept_gallery.gd")
-const SHOW_LATEST_ART_ON_START := true
+const Minimap = preload("res://scripts/minimap.gd")
+const CombatFX = preload("res://scripts/combat_fx.gd")
+const HUD_FRAME: Texture2D = preload("res://assets/runtime/ui/hud-frame-v2-transparent.png")
+const EFFECT_BOARD: Texture2D = preload("res://assets/concepts/combat-effects-items-board-v1.png")
+const PLAYER_ANCHOR: Texture2D = preload("res://assets/characters/reference/players-anchor-sheet.png")
+const ITEM_ICON_PATHS := [
+	"res://assets/runtime/icons/items/coins.png",
+	"res://assets/runtime/icons/items/cyan-crystal.png",
+	"res://assets/runtime/icons/items/violet-crystal.png",
+	"res://assets/runtime/icons/items/leaves.png",
+	"res://assets/runtime/icons/items/potion.png",
+	"res://assets/runtime/icons/items/paw-token.png",
+	"res://assets/runtime/icons/items/sword.png",
+	"res://assets/runtime/icons/items/shield.png"
+]
+const SKILL_ICON_PATHS := [
+	"res://assets/runtime/icons/skills/gold-claw.png",
+	"res://assets/runtime/icons/skills/violet-vortex.png",
+	"res://assets/runtime/icons/skills/ice-crystal.png"
+]
+const UPGRADE_ICON_PATHS := [
+	"res://assets/runtime/upgrades/rapid-paw-tight.png",
+	"res://assets/runtime/upgrades/nine-lives-tight.png",
+	"res://assets/runtime/upgrades/cat-food-tight.png"
+]
+const HERO_TEXTURE_PATHS := {
+	"white": "res://assets/runtime/characters/white-hero.png",
+	"calico": "res://assets/runtime/characters/calico-hero.png",
+	"maid": "res://assets/runtime/characters/maid-hero.png"
+}
+const WORLD_LOOT := [
+	["res://assets/runtime/world/gold-loot.png", Vector2(965.0, 500.0), 78.0],
+	["res://assets/runtime/world/violet-orb.png", Vector2(1080.0, 540.0), 92.0],
+	["res://assets/runtime/world/blue-soul.png", Vector2(710.0, 585.0), 88.0]
+]
 
 var characters: Array[Dictionary] = [
 	{
-		"id": "calico",
-		"display_name": "三花貓",
-		"archetype": "敏捷近戰",
-		"speed": 255.0,
-		"max_health": 92.0,
-		"attack_damage": 24.0,
-		"attack_reach": 94.0
-	},
-	{
 		"id": "white",
-		"display_name": "白貓",
-		"archetype": "坦克／輔助",
+		"display_name": "喵白白",
+		"archetype": "坦克／金色爪擊",
 		"speed": 190.0,
 		"max_health": 142.0,
 		"attack_damage": 31.0,
-		"attack_reach": 88.0
+		"attack_reach": 92.0,
+		"resource": 120.0,
+		"accent": Color("#f0b64b")
+	},
+	{
+		"id": "calico",
+		"display_name": "喵布布",
+		"archetype": "敏捷／紫晶魔爪",
+		"speed": 255.0,
+		"max_health": 92.0,
+		"attack_damage": 24.0,
+		"attack_reach": 118.0,
+		"resource": 140.0,
+		"accent": Color("#a24cff")
 	},
 	{
 		"id": "maid",
 		"display_name": "藍髮女僕",
-		"archetype": "遠程／冰系",
+		"archetype": "遠程／冰晶術式",
 		"speed": 220.0,
 		"max_health": 108.0,
 		"attack_damage": 19.0,
-		"attack_reach": 156.0
+		"attack_reach": 168.0,
+		"resource": 160.0,
+		"accent": Color("#55d9ff")
 	}
 ]
 
 var arena: RoguelikeArena
 var player: RoguelikePlayer
 var enemy_container: Node2D
+var effect_container: Node2D
+var companion_anchor: Node2D
+var companion_sprite: Sprite2D
+var companion_name_label: Label
+var companion_health_bar: ProgressBar
+var world_loot_sprites: Array[Sprite2D] = []
+var concept_gallery: RoguelikeConceptGallery
+var minimap: Control
 var rng := RandomNumberGenerator.new()
+
 var selected_index := 0
 var wave := 1
 var kills := 0
+var coins := 356
+var crystals := 128
+var run_time := 0.0
 var wave_timer := 0.0
 var toast_timer := 0.0
 var game_over := false
-var concept_gallery: RoguelikeConceptGallery
+var upgrade_claimed := false
 
 var health_bar: ProgressBar
 var health_text: Label
@@ -55,7 +107,12 @@ var wave_text: Label
 var score_text: Label
 var status_text: Label
 var toast_text: Label
-var selection_buttons: Array[Button] = []
+var mission_text: Label
+var stat_summary: Label
+var party_cards: Array[Panel] = []
+var party_health_bars: Array[ProgressBar] = []
+var party_resource_bars: Array[ProgressBar] = []
+var upgrade_buttons: Array[Button] = []
 
 func _ready() -> void:
 	_ensure_input_actions()
@@ -63,32 +120,60 @@ func _ready() -> void:
 
 	arena = Arena.new()
 	add_child(arena)
+	_build_world_loot()
 
 	enemy_container = Node2D.new()
 	enemy_container.name = "Enemies"
-	enemy_container.z_index = 4
+	enemy_container.z_index = 7
 	add_child(enemy_container)
+
+	effect_container = Node2D.new()
+	effect_container.name = "CombatEffects"
+	effect_container.z_index = 18
+	add_child(effect_container)
 
 	player = Player.new()
 	player.name = "Player"
-	player.position = get_viewport_rect().size * 0.5
+	player.set_movement_bounds(arena.get_play_area())
+	player.position = arena.get_play_area().get_center()
 	player.configure(characters[selected_index])
 	player.attack_started.connect(_on_player_attack)
 	player.health_changed.connect(_on_player_health_changed)
 	player.died.connect(_on_player_died)
 	add_child(player)
+	_build_companion()
 
 	_build_hud()
 	_build_concept_gallery()
 	_spawn_wave(6)
 	_update_hud()
-	_show_toast("選擇角色，穿過房間並擊退敵人")
-	if SHOW_LATEST_ART_ON_START:
-		# Let the first frame finish building before pausing on the latest visual
-		# target. Esc closes it and returns to the playable prototype.
-		call_deferred("_open_concept_gallery")
+	_show_toast("地牢甦醒 — 擊退暗影守衛")
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--capture-frame="):
+			_capture_runtime_frame.call_deferred(argument.trim_prefix("--capture-frame="))
+			break
+
+func _capture_runtime_frame(output_path: String) -> void:
+	# A deterministic in-engine capture is more reliable than photographing a
+	# window that may be covered by another macOS app during automated QA.
+	await get_tree().create_timer(0.45).timeout
+	_on_player_attack(player.global_position, Vector2.LEFT, player.attack_damage, player.attack_reach)
+	await get_tree().create_timer(0.12).timeout
+	await RenderingServer.frame_post_draw
+	var error := get_viewport().get_texture().get_image().save_png(output_path)
+	if error != OK:
+		push_error("Unable to save runtime capture to %s (error %d)" % [output_path, error])
+	get_tree().quit()
 
 func _process(delta: float) -> void:
+	if not get_tree().paused:
+		run_time += delta
+	player.set_movement_bounds(arena.get_play_area())
+	_update_companion(delta)
+	_update_world_loot()
+	if is_instance_valid(minimap):
+		minimap.world_bounds = arena.get_play_area()
+
 	if toast_timer > 0.0:
 		toast_timer = maxf(0.0, toast_timer - delta)
 		if is_instance_valid(toast_text):
@@ -98,21 +183,22 @@ func _process(delta: float) -> void:
 		_update_hud()
 		return
 
-	# Contact damage is intentionally forgiving; the player's brief invulnerability
-	# window prevents a whole group from draining health in one frame.
 	for enemy in enemy_container.get_children():
-		if is_instance_valid(enemy) and enemy.global_position.distance_to(player.global_position) < 34.0:
-			player.take_damage(12.0 * delta)
+		if is_instance_valid(enemy) and enemy.global_position.distance_to(player.global_position) < 38.0:
+			player.take_damage(14.0 * delta)
 
 	if enemy_container.get_child_count() == 0:
 		if wave_timer <= 0.0:
-			wave_timer = 1.25
+			wave_timer = 1.6
+			_show_toast("房間已清除 — 準備下一波")
 		else:
 			wave_timer -= delta
 			if wave_timer <= 0.0:
 				wave += 1
-				_spawn_wave(5 + wave * 2)
-				_show_toast("第 %d 波來襲" % wave)
+				upgrade_claimed = false
+				_set_upgrade_buttons_enabled(true)
+				_spawn_wave(4 + wave * 2)
+				_show_toast("第 %d 波暗影來襲" % wave)
 	else:
 		wave_timer = 0.0
 
@@ -122,34 +208,18 @@ func _unhandled_input(event: InputEvent) -> void:
 	if is_instance_valid(concept_gallery) and concept_gallery.is_open():
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_G:
-			_open_concept_gallery()
-		elif event.keycode == KEY_1:
-			_select_character(0)
-		elif event.keycode == KEY_2:
-			_select_character(1)
-		elif event.keycode == KEY_3:
-			_select_character(2)
-		elif event.keycode == KEY_R and game_over:
-			_restart_run()
-
-func _build_concept_gallery() -> void:
-	concept_gallery = ConceptGallery.new()
-	concept_gallery.name = "ConceptGallery"
-	concept_gallery.opened.connect(_on_concept_gallery_opened)
-	concept_gallery.closed.connect(_on_concept_gallery_closed)
-	add_child(concept_gallery)
-
-func _open_concept_gallery() -> void:
-	if not is_instance_valid(concept_gallery):
-		return
-	concept_gallery.open_gallery()
-
-func _on_concept_gallery_opened() -> void:
-	get_tree().paused = true
-
-func _on_concept_gallery_closed() -> void:
-	get_tree().paused = false
+		match event.keycode:
+			KEY_G:
+				_open_concept_gallery()
+			KEY_1:
+				_select_character(0)
+			KEY_2:
+				_select_character(1)
+			KEY_3:
+				_select_character(2)
+			KEY_R:
+				if game_over:
+					_restart_run()
 
 func _ensure_input_actions() -> void:
 	var action_keys := {
@@ -179,206 +249,540 @@ func _select_character(index: int) -> void:
 	selected_index = index
 	var old_position := player.global_position
 	player.configure(characters[selected_index])
+	player.set_movement_bounds(arena.get_play_area())
 	player.global_position = old_position
-	_update_button_states()
-	_show_toast("已切換：%s" % characters[selected_index]["display_name"])
+	_refresh_companion()
+	_show_toast("切換角色：%s" % characters[selected_index]["display_name"])
+	_update_hud()
+
+func _build_companion() -> void:
+	companion_anchor = Node2D.new()
+	companion_anchor.name = "PartyCompanion"
+	companion_anchor.z_index = 9
+	add_child(companion_anchor)
+
+	companion_sprite = Sprite2D.new()
+	companion_sprite.name = "GeneratedCompanionArt"
+	companion_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	companion_sprite.position = Vector2(0.0, -24.0)
+	companion_anchor.add_child(companion_sprite)
+
+	companion_name_label = Label.new()
+	companion_name_label.position = Vector2(-75.0, -120.0)
+	companion_name_label.size = Vector2(150.0, 21.0)
+	companion_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	companion_name_label.add_theme_font_size_override("font_size", 14)
+	companion_name_label.add_theme_color_override("font_color", Color("#6fe6ff"))
+	companion_name_label.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.02, 0.95))
+	companion_name_label.add_theme_constant_override("outline_size", 3)
+	companion_name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	companion_anchor.add_child(companion_name_label)
+
+	companion_health_bar = ProgressBar.new()
+	companion_health_bar.position = Vector2(-38.0, -96.0)
+	companion_health_bar.size = Vector2(76.0, 6.0)
+	companion_health_bar.show_percentage = false
+	companion_health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	companion_health_bar.add_theme_stylebox_override("background", _panel_style(Color("#160b0c"), Color("#6d4930"), 3, 1))
+	companion_health_bar.add_theme_stylebox_override("fill", _panel_style(Color("#62c84e"), Color("#a8ed70"), 3, 1))
+	companion_anchor.add_child(companion_health_bar)
+	_refresh_companion()
+	companion_anchor.global_position = player.global_position + _companion_offset()
+
+func _refresh_companion() -> void:
+	if not is_instance_valid(companion_sprite):
+		return
+	var companion_index := 1 if selected_index == 0 else 0
+	if selected_index == 2:
+		companion_index = 1
+	var companion_data: Dictionary = characters[companion_index]
+	var companion_id := String(companion_data["id"])
+	var texture := load(String(HERO_TEXTURE_PATHS[companion_id])) as Texture2D
+	companion_sprite.texture = texture
+	var target_height := 224.0
+	if companion_id == "white":
+		target_height = 218.0
+	elif companion_id == "maid":
+		target_height = 242.0
+	if texture != null:
+		var uniform_scale := target_height / float(texture.get_height())
+		companion_sprite.scale = Vector2(uniform_scale, uniform_scale)
+	companion_name_label.text = "%dP  %s" % [companion_index + 1, companion_data["display_name"]]
+	companion_name_label.position.y = -136.0 if companion_id == "maid" else -120.0
+	companion_health_bar.position.y = -112.0 if companion_id == "maid" else -96.0
+	companion_health_bar.max_value = float(companion_data["max_health"])
+	companion_health_bar.value = companion_health_bar.max_value
+
+func _companion_offset() -> Vector2:
+	if selected_index == 0:
+		return Vector2(132.0, 28.0)
+	if selected_index == 1:
+		return Vector2(-132.0, 28.0)
+	return Vector2(-124.0, 30.0)
+
+func _update_companion(delta: float) -> void:
+	if not is_instance_valid(companion_anchor) or not is_instance_valid(player):
+		return
+	var desired := player.global_position + _companion_offset()
+	var bounds := arena.get_play_area()
+	desired.x = clampf(desired.x, bounds.position.x + 70.0, bounds.end.x - 70.0)
+	desired.y = clampf(desired.y, bounds.position.y + 76.0, bounds.end.y - 48.0)
+	desired.y += sin(run_time * 3.2) * 2.0
+	companion_anchor.global_position = companion_anchor.global_position.lerp(desired, clampf(delta * 4.2, 0.0, 1.0))
+	var companion_id := String(characters[1 if selected_index == 0 or selected_index == 2 else 0]["id"])
+	var authored_facing_right := companion_id != "white"
+	var faces_right := player.global_position.x > companion_anchor.global_position.x
+	companion_sprite.flip_h = (not faces_right) if authored_facing_right else faces_right
+
+func _build_world_loot() -> void:
+	for index in range(WORLD_LOOT.size()):
+		var data: Array = WORLD_LOOT[index]
+		var texture := load(String(data[0])) as Texture2D
+		if texture == null:
+			continue
+		var sprite := Sprite2D.new()
+		sprite.name = "GeneratedWorldLoot%d" % index
+		sprite.texture = texture
+		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		sprite.position = data[1]
+		sprite.z_index = 6
+		var uniform_scale := float(data[2]) / float(texture.get_height())
+		sprite.scale = Vector2(uniform_scale, uniform_scale)
+		sprite.set_meta("base_y", sprite.position.y)
+		sprite.set_meta("phase", float(index) * 2.1)
+		add_child(sprite)
+		world_loot_sprites.append(sprite)
+
+func _update_world_loot() -> void:
+	for sprite in world_loot_sprites:
+		if not is_instance_valid(sprite):
+			continue
+		var phase := float(sprite.get_meta("phase", 0.0))
+		sprite.position.y = float(sprite.get_meta("base_y", sprite.position.y)) + sin(run_time * 2.6 + phase) * 3.0
+		sprite.rotation = sin(run_time * 1.3 + phase) * 0.025
 
 func _spawn_wave(amount: int) -> void:
 	for child in enemy_container.get_children():
 		child.queue_free()
 	for slot in range(amount):
 		var enemy := Enemy.new()
-		enemy.setup(slot + wave, player)
+		enemy.setup(slot + wave, player, arena.get_play_area())
 		enemy.position = _find_spawn_position(slot, amount)
 		enemy.defeated.connect(_on_enemy_defeated)
 		enemy_container.add_child(enemy)
 
 func _find_spawn_position(slot: int, amount: int) -> Vector2:
-	var viewport_size := get_viewport_rect().size
-	var center := viewport_size * 0.5
-	var angle := (TAU * float(slot) / float(maxi(1, amount))) + rng.randf_range(-0.22, 0.22)
-	var distance := rng.randf_range(250.0, 330.0)
-	var position := center + Vector2(cos(angle), sin(angle)) * distance
-	position.x = clampf(position.x, 70.0, viewport_size.x - 70.0)
-	position.y = clampf(position.y, 126.0, viewport_size.y - 70.0)
-	return position
+	var bounds := arena.get_play_area()
+	var center := bounds.get_center()
+	var angle := (TAU * float(slot) / float(maxi(1, amount))) + rng.randf_range(-0.18, 0.18)
+	var distance := rng.randf_range(190.0, minf(310.0, bounds.size.x * 0.42))
+	var spawn_position := center + Vector2(cos(angle), sin(angle)) * distance
+	spawn_position.x = clampf(spawn_position.x, bounds.position.x + 56.0, bounds.end.x - 56.0)
+	spawn_position.y = clampf(spawn_position.y, bounds.position.y + 62.0, bounds.end.y - 54.0)
+	return spawn_position
 
 func _on_player_attack(origin: Vector2, direction: Vector2, damage: float, reach: float) -> void:
 	if game_over:
 		return
+	_spawn_attack_effect(origin - direction * 18.0, direction, reach)
 	var hit_count := 0
 	for enemy in enemy_container.get_children():
 		if not is_instance_valid(enemy):
 			continue
 		var offset: Vector2 = enemy.global_position - origin
-		if offset.length() <= reach and (offset.length_squared() == 0.0 or direction.dot(offset.normalized()) > -0.2):
+		if offset.length() <= reach and (offset.length_squared() == 0.0 or direction.dot(offset.normalized()) > -0.15):
 			enemy.hit(damage, direction)
 			hit_count += 1
 	if hit_count > 0:
-		_show_toast("命中 %d" % hit_count)
+		_show_toast("連擊命中 × %d" % hit_count)
+
+func _spawn_attack_effect(origin: Vector2, direction: Vector2, reach: float) -> void:
+	var effect := CombatFX.new()
+	var character_id := String(characters[selected_index]["id"])
+	var effect_kind := "gold"
+	if character_id == "calico":
+		effect_kind = "violet"
+	elif character_id == "maid":
+		effect_kind = "ice"
+	effect.setup(effect_kind, direction, reach)
+	effect.position = origin
+	effect_container.add_child(effect)
 
 func _on_enemy_defeated(_enemy: RoguelikeEnemy) -> void:
 	kills += 1
+	coins += 7 + wave
+	if kills % 4 == 0:
+		crystals += 1
 
 func _on_player_health_changed(_current: float, _maximum: float) -> void:
 	_update_hud()
 
 func _on_player_died() -> void:
 	game_over = true
-	status_text.text = "倒下了 — 按 R 重新開始"
+	status_text.text = "冒險者倒下了\n按 R 重新開始"
 	status_text.modulate = Color("#ff9eae")
-	_show_toast("冒險暫停")
+	_show_toast("地牢吞噬了這次冒險")
 
 func _restart_run() -> void:
 	game_over = false
 	wave = 1
 	kills = 0
+	run_time = 0.0
 	wave_timer = 0.0
-	player.global_position = get_viewport_rect().size * 0.5
+	upgrade_claimed = false
+	_set_upgrade_buttons_enabled(true)
+	player.global_position = arena.get_play_area().get_center()
 	player.restore_full_health()
 	_spawn_wave(6)
-	status_text.text = "WASD／方向鍵移動 · Space 攻擊\nG 開啟美術概念圖鑑"
-	status_text.modulate = Color("#b9c8e8")
+	status_text.text = "WASD 移動 · Space 攻擊\n1 / 2 / 3 切換角色 · G 圖鑑"
+	status_text.modulate = Color("#c8d6e7")
 	_show_toast("新的冒險開始")
+
+func _apply_upgrade(kind: String) -> void:
+	if upgrade_claimed or game_over:
+		return
+	var data: Dictionary = characters[selected_index].duplicate()
+	match kind:
+		"power":
+			data["attack_damage"] = float(data["attack_damage"]) * 1.15
+			_show_toast("爪擊強化：攻擊力 +15%")
+		"vitality":
+			data["max_health"] = float(data["max_health"]) + 22.0
+			_show_toast("九命祝福：最大生命 +22")
+		"speed":
+			data["speed"] = float(data["speed"]) + 18.0
+			_show_toast("疾風肉球：移動速度 +18")
+	characters[selected_index] = data
+	var current_position := player.global_position
+	player.configure(data)
+	player.set_movement_bounds(arena.get_play_area())
+	player.global_position = current_position
+	upgrade_claimed = true
+	_set_upgrade_buttons_enabled(false)
+	_update_hud()
+
+func _set_upgrade_buttons_enabled(enabled: bool) -> void:
+	for button in upgrade_buttons:
+		button.disabled = not enabled
+		button.modulate = Color.WHITE if enabled else Color("#6b675e")
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
-	layer.name = "HUD"
+	layer.name = "DungeonHUD"
+	layer.layer = 20
 	add_child(layer)
 	var root := Control.new()
+	root.name = "HUDRoot"
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(root)
 
-	var header := Panel.new()
-	header.position = Vector2(24.0, 20.0)
-	header.size = Vector2(430.0, 142.0)
-	header.add_theme_stylebox_override("panel", _panel_style(Color(0.045, 0.065, 0.13, 0.94), Color("#385584")))
-	root.add_child(header)
+	var ornament := TextureRect.new()
+	ornament.name = "RenderedHUDFrame"
+	ornament.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ornament.texture = HUD_FRAME
+	ornament.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ornament.stretch_mode = TextureRect.STRETCH_SCALE
+	ornament.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	ornament.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(ornament)
 
-	var title := Label.new()
-	title.text = "ROGUELIKE  //  PLAYER LAB"
-	title.position = Vector2(18.0, 12.0)
-	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", Color("#eaf3ff"))
-	header.add_child(title)
+	var logo := TextureRect.new()
+	logo.name = "GeneratedRogueliteLogo"
+	logo.position = Vector2(4.0, 0.0)
+	logo.size = Vector2(292.0, 122.0)
+	logo.texture = load("res://assets/runtime/ui/roguelite-logo.png") as Texture2D
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(logo)
 
-	character_text = Label.new()
-	character_text.position = Vector2(19.0, 43.0)
-	character_text.add_theme_font_size_override("font_size", 17)
-	character_text.add_theme_color_override("font_color", Color("#65e1ee"))
-	header.add_child(character_text)
+	_build_left_panel(root)
+	_build_right_panel(root)
+	_build_upgrade_panel(root)
 
-	health_bar = ProgressBar.new()
-	health_bar.position = Vector2(19.0, 75.0)
-	health_bar.size = Vector2(270.0, 18.0)
-	health_bar.show_percentage = false
-	health_bar.add_theme_stylebox_override("background", _panel_style(Color("#1d2540"), Color("#344a76")))
-	health_bar.add_theme_stylebox_override("fill", _panel_style(Color("#e05b79"), Color("#ff9eae")))
-	header.add_child(health_bar)
-
-	health_text = Label.new()
-	health_text.position = Vector2(300.0, 73.0)
-	health_text.add_theme_font_size_override("font_size", 14)
-	health_text.add_theme_color_override("font_color", Color("#ffd9df"))
-	header.add_child(health_text)
-
-	wave_text = Label.new()
-	wave_text.position = Vector2(19.0, 105.0)
-	wave_text.add_theme_font_size_override("font_size", 14)
-	wave_text.add_theme_color_override("font_color", Color("#b9c8e8"))
-	header.add_child(wave_text)
-
-	score_text = Label.new()
-	score_text.position = Vector2(180.0, 105.0)
-	score_text.add_theme_font_size_override("font_size", 14)
-	score_text.add_theme_color_override("font_color", Color("#ffd27e"))
-	header.add_child(score_text)
-
-	var help_panel := Panel.new()
-	help_panel.position = Vector2(840.0, 20.0)
-	help_panel.size = Vector2(288.0, 92.0)
-	help_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.045, 0.065, 0.13, 0.9), Color("#385584")))
-	root.add_child(help_panel)
-	status_text = Label.new()
-	status_text.text = "WASD／方向鍵移動 · Space 攻擊\nG 開啟美術概念圖鑑"
-	status_text.position = Vector2(14.0, 14.0)
-	status_text.add_theme_font_size_override("font_size", 14)
-	status_text.add_theme_color_override("font_color", Color("#b9c8e8"))
-	status_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	status_text.size = Vector2(260.0, 62.0)
-	help_panel.add_child(status_text)
-
-	var select_panel := Panel.new()
-	select_panel.position = Vector2(24.0, 620.0)
-	select_panel.size = Vector2(760.0, 76.0)
-	select_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.045, 0.065, 0.13, 0.94), Color("#385584")))
-	root.add_child(select_panel)
-	var select_label := Label.new()
-	select_label.text = "PLAYERS"
-	select_label.position = Vector2(16.0, 8.0)
-	select_label.add_theme_font_size_override("font_size", 12)
-	select_label.add_theme_color_override("font_color", Color("#758bb7"))
-	select_panel.add_child(select_label)
-	var buttons := HBoxContainer.new()
-	buttons.position = Vector2(14.0, 28.0)
-	buttons.size = Vector2(730.0, 42.0)
-	buttons.add_theme_constant_override("separation", 10)
-	select_panel.add_child(buttons)
-	for index in range(characters.size()):
-		var button := Button.new()
-		button.text = "%d  %s" % [index + 1, characters[index]["display_name"]]
-		button.custom_minimum_size = Vector2(220.0, 38.0)
-		button.focus_mode = Control.FOCUS_NONE
-		button.add_theme_font_size_override("font_size", 14)
-		button.add_theme_color_override("font_color", Color("#c9d8f5"))
-		button.add_theme_color_override("font_hover_color", Color("#ffffff"))
-		button.add_theme_color_override("font_pressed_color", Color("#ffffff"))
-		button.add_theme_stylebox_override("normal", _panel_style(Color("#121a31"), Color("#273b65")))
-		button.add_theme_stylebox_override("hover", _panel_style(Color("#1a2b4d"), Color("#56c9e1")))
-		button.add_theme_stylebox_override("pressed", _panel_style(Color("#21415f"), Color("#65e1ee")))
-		button.pressed.connect(_select_character.bind(index))
-		buttons.add_child(button)
-		selection_buttons.append(button)
-
-	toast_text = Label.new()
-	toast_text.position = Vector2(380.0, 126.0)
-	toast_text.size = Vector2(392.0, 36.0)
+	toast_text = _make_label(root, "", Vector2(518.0, 22.0), Vector2(500.0, 38.0), 19, Color("#fff1bd"))
 	toast_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	toast_text.add_theme_font_size_override("font_size", 16)
-	toast_text.add_theme_color_override("font_color", Color("#d9faff"))
-	root.add_child(toast_text)
-	_update_button_states()
+	toast_text.add_theme_stylebox_override("normal", _panel_style(Color(0.03, 0.025, 0.018, 0.72), Color(0.72, 0.48, 0.18, 0.55), 8, 1))
 
-func _panel_style(background: Color, border: Color) -> StyleBoxFlat:
+func _build_left_panel(root: Control) -> void:
+	var panel := _make_panel(root, Vector2(8.0, 8.0), Vector2(282.0, 1008.0), Color.TRANSPARENT, Color.TRANSPARENT, 10, 0)
+	var subtitle := _make_label(panel, "三人遠征隊", Vector2(14.0, 108.0), Vector2(254.0, 18.0), 12, Color("#d8c18b"))
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	for index in range(characters.size()):
+		var card := _make_panel(panel, Vector2(14.0, 128.0 + index * 88.0), Vector2(254.0, 82.0), Color(0.02, 0.018, 0.014, 0.18), Color(0.64, 0.43, 0.19, 0.24), 7, 1)
+		party_cards.append(card)
+		var portrait := TextureRect.new()
+		portrait.position = Vector2(7.0, 5.0)
+		portrait.size = Vector2(68.0, 68.0)
+		portrait.texture = _get_portrait_texture(String(characters[index]["id"]))
+		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(portrait)
+		_make_label(card, "%dP" % (index + 1), Vector2(11.0, 69.0), Vector2(58.0, 15.0), 11, Color("#f0b64b")).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_make_label(card, String(characters[index]["display_name"]), Vector2(82.0, 6.0), Vector2(160.0, 21.0), 15, Color("#f4e6c7"))
+		var hp := _make_progress_bar(card, Vector2(82.0, 31.0), Vector2(158.0, 12.0), Color("#d95652"), Color("#261514"))
+		hp.max_value = float(characters[index]["max_health"])
+		hp.value = hp.max_value
+		party_health_bars.append(hp)
+		var resource := _make_progress_bar(card, Vector2(82.0, 49.0), Vector2(158.0, 10.0), Color("#287fc1"), Color("#101b27"))
+		resource.max_value = float(characters[index]["resource"])
+		resource.value = resource.max_value
+		party_resource_bars.append(resource)
+		_make_label(card, String(characters[index]["archetype"]), Vector2(82.0, 64.0), Vector2(158.0, 17.0), 10, Color("#b0a68f"))
+
+	var currency_panel := _make_panel(panel, Vector2(14.0, 397.0), Vector2(254.0, 61.0), Color.TRANSPARENT, Color.TRANSPARENT, 7, 0)
+	score_text = _make_label(currency_panel, "", Vector2(8.0, 8.0), Vector2(238.0, 44.0), 17, Color("#f1c35e"))
+	score_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	score_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	var upgrade_panel := _make_panel(panel, Vector2(14.0, 465.0), Vector2(254.0, 315.0), Color.TRANSPARENT, Color.TRANSPARENT, 7, 0)
+	var upgrade_title := _make_label(upgrade_panel, "永久強化", Vector2(8.0, 10.0), Vector2(238.0, 25.0), 17, Color("#f0c878"))
+	upgrade_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var permanent_rows := [
+		["♥", "生命值", "+10%", Color("#e45d58")],
+		["†", "攻擊力", "+15%", Color("#d9d5c8")],
+		["✦", "暴擊率", "+5%", Color("#f0a83f")],
+		["●", "拾取範圍", "+20%", Color("#c48d57")],
+		["✿", "復活次數", "+1", Color("#d8c18b")]
+	]
+	for row_index in range(permanent_rows.size()):
+		var row_data: Array = permanent_rows[row_index]
+		var y := 48.0 + row_index * 47.0
+		_make_label(upgrade_panel, String(row_data[0]), Vector2(20.0, y), Vector2(30.0, 28.0), 20, row_data[3])
+		_make_label(upgrade_panel, String(row_data[1]), Vector2(55.0, y + 1.0), Vector2(110.0, 26.0), 15, Color("#ded5c0"))
+		_make_label(upgrade_panel, String(row_data[2]), Vector2(170.0, y + 1.0), Vector2(62.0, 26.0), 14, Color("#f0b64b")).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		draw_separator(upgrade_panel, y + 34.0)
+	stat_summary = _make_label(upgrade_panel, "", Vector2(20.0, 273.0), Vector2(214.0, 38.0), 12, Color("#8fa5b4"))
+	stat_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stat_summary.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
+	var base_medallion := TextureRect.new()
+	base_medallion.name = "GeneratedCatKingdomBase"
+	base_medallion.position = Vector2(31.0, 782.0)
+	base_medallion.size = Vector2(220.0, 220.0)
+	base_medallion.texture = load("res://assets/runtime/base/cat-kingdom-medallion.png") as Texture2D
+	base_medallion.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	base_medallion.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	base_medallion.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	base_medallion.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(base_medallion)
+	var base_label := _make_label(panel, "喵國基地", Vector2(45.0, 955.0), Vector2(192.0, 37.0), 23, Color("#f3c664"))
+	base_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	base_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
+	base_label.add_theme_constant_override("shadow_offset_x", 2)
+	base_label.add_theme_constant_override("shadow_offset_y", 2)
+
+func _build_right_panel(root: Control) -> void:
+	var right_x := 1195.0
+	var map_panel := _make_panel(root, Vector2(right_x, 12.0), Vector2(326.0, 326.0), Color.TRANSPARENT, Color.TRANSPARENT, 9, 0)
+	wave_text = _make_label(map_panel, "", Vector2(12.0, 9.0), Vector2(302.0, 29.0), 17, Color("#f0c878"))
+	wave_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	minimap = Minimap.new()
+	minimap.position = Vector2(17.0, 47.0)
+	minimap.size = Vector2(292.0, 257.0)
+	minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map_panel.add_child(minimap)
+	minimap.configure(player, arena.get_play_area())
+
+	var quest_panel := _make_panel(root, Vector2(right_x, 350.0), Vector2(326.0, 140.0), Color.TRANSPARENT, Color.TRANSPARENT, 9, 0)
+	var quest_title := _make_label(quest_panel, "任務", Vector2(12.0, 8.0), Vector2(302.0, 26.0), 18, Color("#f0c878"))
+	quest_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mission_text = _make_label(quest_panel, "", Vector2(21.0, 39.0), Vector2(286.0, 91.0), 15, Color("#e2d7ba"))
+	mission_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+	var inventory_panel := _make_panel(root, Vector2(right_x, 500.0), Vector2(326.0, 260.0), Color.TRANSPARENT, Color.TRANSPARENT, 9, 0)
+	var inventory_title := _make_label(inventory_panel, "道具與技能", Vector2(12.0, 8.0), Vector2(302.0, 27.0), 17, Color("#f0c878"))
+	inventory_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for index in range(8):
+		var slot := Button.new()
+		slot.text = ""
+		slot.icon = _get_inventory_icon_texture(index)
+		slot.expand_icon = true
+		slot.position = Vector2(22.0 + float(index % 4) * 72.0, 48.0 + float(index / 4) * 89.0)
+		slot.size = Vector2(64.0, 74.0)
+		slot.focus_mode = Control.FOCUS_NONE
+		slot.add_theme_stylebox_override("normal", _panel_style(Color(0.02, 0.018, 0.014, 0.28), Color(0.52, 0.37, 0.17, 0.38), 5, 1))
+		slot.add_theme_stylebox_override("hover", _panel_style(Color(0.16, 0.13, 0.08, 0.58), Color("#d6a34a"), 5, 2))
+		inventory_panel.add_child(slot)
+
+	var skill_panel := _make_panel(root, Vector2(1180.0, 780.0), Vector2(341.0, 217.0), Color.TRANSPARENT, Color.TRANSPARENT, 9, 0)
+	var skill_title := _make_label(skill_panel, "戰鬥技能", Vector2(12.0, 8.0), Vector2(317.0, 27.0), 18, Color("#f0c878"))
+	skill_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var skill_data := [
+		[Color("#f0b64b"), "Space"],
+		[Color("#b85dff"), "1–3"],
+		[Color("#55d9ff"), "G"]
+	]
+	for index in range(skill_data.size()):
+		var skill := Button.new()
+		skill.text = ""
+		skill.icon = _get_skill_icon_texture(index)
+		skill.expand_icon = true
+		skill.position = Vector2(21.0 + index * 103.0, 43.0)
+		skill.size = Vector2(86.0, 86.0)
+		skill.focus_mode = Control.FOCUS_NONE
+		skill.add_theme_stylebox_override("normal", _panel_style(Color(0.03, 0.025, 0.02, 0.10), Color.TRANSPARENT, 43, 0))
+		skill.add_theme_stylebox_override("hover", _panel_style(Color(0.25, 0.18, 0.08, 0.30), skill_data[index][0].lightened(0.25), 43, 2))
+		skill_panel.add_child(skill)
+		var key_label := _make_label(skill_panel, String(skill_data[index][1]), Vector2(21.0 + index * 103.0, 132.0), Vector2(86.0, 18.0), 11, Color("#c4b695"))
+		key_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status_text = _make_label(skill_panel, "WASD 移動 · Space 攻擊\n1 / 2 / 3 切換角色 · G 圖鑑", Vector2(12.0, 166.0), Vector2(317.0, 38.0), 11, Color("#c8d6e7"))
+	status_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+func _build_upgrade_panel(root: Control) -> void:
+	var panel := _make_panel(root, Vector2(385.0, 680.0), Vector2(760.0, 332.0), Color.TRANSPARENT, Color.TRANSPARENT, 10, 0)
+	var title := _make_label(panel, "選擇本波強化", Vector2(10.0, 10.0), Vector2(740.0, 34.0), 21, Color("#f0c878"))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var card_data := [
+		["power", "爪擊連星", "攻擊力 +15%", Color("#e8ad42")],
+		["vitality", "九命祝福", "最大生命 +22", Color("#e06a5e")],
+		["speed", "疾風肉球", "移動速度 +18", Color("#55d9ff")]
+	]
+	for index in range(card_data.size()):
+		var card := Button.new()
+		card.text = ""
+		card.position = Vector2(17.0 + index * 243.0, 53.0)
+		card.size = Vector2(230.0, 262.0)
+		card.focus_mode = Control.FOCUS_NONE
+		card.add_theme_font_size_override("font_size", 18)
+		card.add_theme_color_override("font_color", Color("#f3ead5"))
+		card.add_theme_color_override("font_hover_color", Color.WHITE)
+		card.add_theme_stylebox_override("normal", _panel_style(Color(0.03, 0.025, 0.018, 0.12), Color(0.55, 0.37, 0.16, 0.22), 7, 1))
+		card.add_theme_stylebox_override("hover", _panel_style(Color(0.25, 0.18, 0.08, 0.38), card_data[index][3], 7, 3))
+		card.add_theme_stylebox_override("pressed", _panel_style(Color(0.34, 0.25, 0.09, 0.52), card_data[index][3].lightened(0.2), 7, 3))
+		card.pressed.connect(_apply_upgrade.bind(String(card_data[index][0])))
+		panel.add_child(card)
+		var card_icon := TextureRect.new()
+		card_icon.position = Vector2(61.0, 26.0)
+		card_icon.size = Vector2(108.0, 108.0)
+		card_icon.texture = _get_upgrade_icon_texture(index)
+		card_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		card_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		card_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		card_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(card_icon)
+		var card_title := _make_label(card, String(card_data[index][1]), Vector2(10.0, 150.0), Vector2(210.0, 30.0), 20, Color("#f3ead5"))
+		card_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var card_description := _make_label(card, String(card_data[index][2]), Vector2(10.0, 187.0), Vector2(210.0, 27.0), 16, Color("#efe0bd"))
+		card_description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		upgrade_buttons.append(card)
+
+func _build_concept_gallery() -> void:
+	concept_gallery = ConceptGallery.new()
+	concept_gallery.name = "ConceptGallery"
+	concept_gallery.opened.connect(_on_concept_gallery_opened)
+	concept_gallery.closed.connect(_on_concept_gallery_closed)
+	add_child(concept_gallery)
+
+func _open_concept_gallery() -> void:
+	if is_instance_valid(concept_gallery):
+		concept_gallery.open_gallery()
+
+func _on_concept_gallery_opened() -> void:
+	get_tree().paused = true
+
+func _on_concept_gallery_closed() -> void:
+	get_tree().paused = false
+
+func _update_hud() -> void:
+	if not is_instance_valid(player) or party_health_bars.is_empty():
+		return
+	var minutes := int(run_time / 60.0)
+	var seconds := int(run_time) % 60
+	wave_text.text = "關卡 3-%d    %02d:%02d" % [wave, minutes, seconds]
+	score_text.text = "●  %d     ◆  %d     🐾  %d" % [coins, crystals, kills]
+	mission_text.text = "擊敗所有敵人　%d 隻\n找到隱藏寶箱　✓\n本波強化　　　%s" % [enemy_container.get_child_count(), "✓" if upgrade_claimed else "待選"]
+	stat_summary.text = "HP %d　ATK %d\nSPD %d　RANGE %d" % [int(player.max_health), int(player.attack_damage), int(player.speed), int(player.attack_reach)]
+	for index in range(party_cards.size()):
+		var data: Dictionary = characters[index]
+		var accent: Color = data["accent"]
+		party_health_bars[index].max_value = float(data["max_health"])
+		party_health_bars[index].value = player.health if index == selected_index else float(data["max_health"])
+		party_cards[index].add_theme_stylebox_override("panel", _panel_style(
+			Color(0.28, 0.20, 0.08, 0.28) if index == selected_index else Color(0.02, 0.018, 0.014, 0.10),
+			Color(accent.r, accent.g, accent.b, 0.72) if index == selected_index else Color(0.35, 0.26, 0.15, 0.22),
+			7,
+			2 if index == selected_index else 1
+		))
+
+func _get_portrait_texture(character_id: String) -> Texture2D:
+	var path := "res://assets/runtime/portraits/calico.png"
+	if character_id == "white":
+		path = "res://assets/runtime/portraits/white.png"
+	elif character_id == "maid":
+		path = "res://assets/runtime/portraits/maid.png"
+	return load(path) as Texture2D
+
+func _get_inventory_icon_texture(index: int) -> Texture2D:
+	return load(ITEM_ICON_PATHS[clampi(index, 0, ITEM_ICON_PATHS.size() - 1)]) as Texture2D
+
+func _get_skill_icon_texture(index: int) -> Texture2D:
+	return load(SKILL_ICON_PATHS[clampi(index, 0, SKILL_ICON_PATHS.size() - 1)]) as Texture2D
+
+func _get_upgrade_icon_texture(index: int) -> Texture2D:
+	return load(UPGRADE_ICON_PATHS[clampi(index, 0, UPGRADE_ICON_PATHS.size() - 1)]) as Texture2D
+
+func _make_panel(parent: Node, position: Vector2, size: Vector2, background: Color, border: Color, radius: int, width: int) -> Panel:
+	var panel := Panel.new()
+	panel.position = position
+	panel.size = size
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel", _panel_style(background, border, radius, width))
+	parent.add_child(panel)
+	return panel
+
+func _make_label(parent: Node, text: String, position: Vector2, size: Vector2, font_size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.position = position
+	label.size = size
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	parent.add_child(label)
+	return label
+
+func _make_progress_bar(parent: Node, position: Vector2, size: Vector2, fill_color: Color, background_color: Color) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.position = position
+	bar.size = size
+	bar.show_percentage = false
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_theme_stylebox_override("background", _panel_style(background_color, Color("#3e3022"), 4, 1))
+	bar.add_theme_stylebox_override("fill", _panel_style(fill_color, fill_color.lightened(0.25), 4, 1))
+	parent.add_child(bar)
+	return bar
+
+func _panel_style(background: Color, border: Color, radius := 8, width := 1) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = background
 	style.border_color = border
-	style.set_border_width_all(1)
-	style.corner_radius_top_left = 8
-	style.corner_radius_top_right = 8
-	style.corner_radius_bottom_left = 8
-	style.corner_radius_bottom_right = 8
+	style.set_border_width_all(width)
+	style.corner_radius_top_left = radius
+	style.corner_radius_top_right = radius
+	style.corner_radius_bottom_left = radius
+	style.corner_radius_bottom_right = radius
+	style.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
+	style.shadow_size = 4
+	style.shadow_offset = Vector2(0.0, 2.0)
 	return style
 
-func _update_hud() -> void:
-	if not is_instance_valid(player) or not is_instance_valid(health_bar):
-		return
-	character_text.text = "%s  ·  %s" % [player.display_name, player.archetype]
-	health_bar.max_value = player.max_health
-	health_bar.value = player.health
-	health_text.text = "%d / %d" % [int(player.health), int(player.max_health)]
-	wave_text.text = "WAVE %02d   ENEMIES %02d" % [wave, enemy_container.get_child_count()]
-	score_text.text = "SHARDS %04d" % kills
-	_update_button_states()
-
-func _update_button_states() -> void:
-	for index in range(selection_buttons.size()):
-		var button := selection_buttons[index]
-		button.modulate = Color("#ffffff") if index == selected_index else Color("#9eacc9")
+func draw_separator(parent: Control, y: float) -> void:
+	var line := ColorRect.new()
+	line.position = Vector2(10.0, y)
+	line.size = Vector2(parent.size.x - 20.0, 1.0)
+	line.color = Color(0.45, 0.32, 0.17, 0.36)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(line)
 
 func _show_toast(message: String) -> void:
 	if not is_instance_valid(toast_text):
 		return
 	toast_text.text = message
 	toast_text.modulate.a = 1.0
-	toast_timer = 2.0
+	toast_timer = 2.2

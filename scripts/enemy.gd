@@ -4,6 +4,7 @@ class_name RoguelikeEnemy
 signal defeated(enemy: RoguelikeEnemy)
 
 var target: Node2D
+var movement_bounds := Rect2(294.0, 54.0, 900.0, 612.0)
 var variant := 0
 var max_health := 36.0
 var health := 36.0
@@ -12,33 +13,84 @@ var radius := 18.0
 var velocity := Vector2.ZERO
 var hit_flash := 0.0
 var hit_cooldown := 0.0
+var elapsed := 0.0
+var orbit_phase := 0.0
+var _art_sprite: Sprite2D
+var _art_base_scale := Vector2.ONE
+var _art_base_y := -22.0
 
-const BODY_COLORS := [Color("#a64e83"), Color("#4d8f9b"), Color("#a57945")]
-const ACCENT_COLORS := [Color("#f58db4"), Color("#78e6dc"), Color("#ffd27e")]
+const BODY_COLORS := [Color("#3b3834"), Color("#24352b"), Color("#282039")]
+const ACCENT_COLORS := [Color("#e3b769"), Color("#8dcc72"), Color("#b564ff")]
+const ENEMY_TEXTURE_PATHS := [
+	"res://assets/runtime/enemies/shadow-archer-clean.png",
+	"res://assets/runtime/enemies/shadow-rogue-clean.png",
+	"res://assets/runtime/enemies/shadow-brute-clean.png"
+]
 
-func setup(enemy_variant: int, enemy_target: Node2D) -> void:
+func setup(enemy_variant: int, enemy_target: Node2D, bounds := Rect2(294.0, 54.0, 900.0, 612.0)) -> void:
 	variant = enemy_variant % BODY_COLORS.size()
+	orbit_phase = float(enemy_variant) * 1.618
 	target = enemy_target
-	max_health = 30.0 + variant * 12.0
+	movement_bounds = bounds
+	max_health = 38.0 + variant * 16.0
 	health = max_health
-	move_speed = 54.0 + variant * 11.0
-	radius = 16.0 + variant * 2.0
-	z_index = 4
+	move_speed = 52.0 + variant * 12.0
+	radius = 20.0 + variant * 2.0
+	z_index = 7
+	add_to_group("roguelike_enemies")
+	_build_art_sprite()
 	queue_redraw()
 
+func _build_art_sprite() -> void:
+	var texture := load(ENEMY_TEXTURE_PATHS[variant]) as Texture2D
+	if texture == null:
+		return
+	_art_sprite = Sprite2D.new()
+	_art_sprite.name = "HighDetailEnemy"
+	_art_sprite.texture = texture
+	_art_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_art_sprite.position = Vector2(0.0, _art_base_y)
+	var target_height := 128.0 if variant < 2 else 142.0
+	var uniform_scale := target_height / float(texture.get_height())
+	_art_base_scale = Vector2(uniform_scale, uniform_scale)
+	_art_sprite.scale = _art_base_scale
+	add_child(_art_sprite)
+
 func _process(delta: float) -> void:
+	elapsed += delta
 	hit_flash = maxf(0.0, hit_flash - delta)
 	hit_cooldown = maxf(0.0, hit_cooldown - delta)
 	if is_instance_valid(target):
 		var to_target := target.global_position - global_position
-		if to_target.length() > radius + 28.0:
-			velocity = velocity.move_toward(to_target.normalized() * move_speed, 420.0 * delta)
-		else:
-			velocity = velocity.move_toward(Vector2.ZERO, 500.0 * delta)
+		var distance_to_target := to_target.length()
+		var toward := to_target.normalized() if distance_to_target > 0.01 else Vector2.RIGHT
+		var orbit_sign := -1.0 if sin(orbit_phase) < 0.0 else 1.0
+		var tangent := toward.orthogonal() * orbit_sign
+		var lunging := sin(elapsed * 1.7 + orbit_phase) > 0.88
+		var desired_distance := 48.0 if lunging else 174.0 + float(variant) * 21.0
+		var desired_velocity := tangent * move_speed * (0.24 if lunging else 0.58)
+		if distance_to_target > desired_distance + 12.0:
+			desired_velocity += toward * move_speed
+		elif distance_to_target < desired_distance - 12.0:
+			desired_velocity -= toward * move_speed * 0.78
+		velocity = velocity.move_toward(desired_velocity, 360.0 * delta)
+	var separation := Vector2.ZERO
+	for other in get_tree().get_nodes_in_group("roguelike_enemies"):
+		if other == self or not is_instance_valid(other):
+			continue
+		var away: Vector2 = global_position - other.global_position
+		var minimum_distance := radius + float(other.radius) + 10.0
+		if away.length_squared() > 0.01 and away.length() < minimum_distance:
+			separation += away.normalized() * (minimum_distance - away.length()) / minimum_distance
+	velocity += separation * 245.0
 	global_position += velocity * delta
-	var bounds := get_viewport_rect().size
-	global_position.x = clampf(global_position.x, 42.0, bounds.x - 42.0)
-	global_position.y = clampf(global_position.y, 96.0, bounds.y - 42.0)
+	global_position.x = clampf(global_position.x, movement_bounds.position.x + 36.0, movement_bounds.end.x - 36.0)
+	global_position.y = clampf(global_position.y, movement_bounds.position.y + 40.0, movement_bounds.end.y - 34.0)
+	if is_instance_valid(_art_sprite):
+		_art_sprite.position.y = _art_base_y + sin(elapsed * 5.0 + float(variant)) * 1.8
+		if absf(velocity.x) > 2.0:
+			_art_sprite.flip_h = velocity.x > 0.0
+		_art_sprite.modulate = Color.WHITE if hit_flash <= 0.0 else Color("#fff0dd")
 	queue_redraw()
 
 func hit(amount: float, direction: Vector2) -> void:
@@ -54,27 +106,88 @@ func hit(amount: float, direction: Vector2) -> void:
 		queue_free()
 
 func _draw() -> void:
-	var body_color: Color = BODY_COLORS[variant]
-	var accent_color: Color = ACCENT_COLORS[variant]
-	if hit_flash > 0.0:
-		body_color = Color("#ffffff")
-	# Soft ground shadow, deliberately simple so it remains readable above the
-	# procedural placeholder floor.
-	draw_set_transform(Vector2(0.0, 8.0), 0.0, Vector2(1.35, 0.48))
-	draw_circle(Vector2.ZERO, radius, Color(0.0, 0.0, 0.0, 0.34))
+	var bob := sin(elapsed * 4.0 + float(variant)) * 1.5
+	var body_color: Color = Color("#ffffff") if hit_flash > 0.0 else BODY_COLORS[variant]
+	var accent_color: Color = Color("#ffffff") if hit_flash > 0.0 else ACCENT_COLORS[variant]
+	draw_set_transform(Vector2(0.0, 17.0), 0.0, Vector2(1.45, 0.48))
+	draw_circle(Vector2.ZERO, radius, Color(0.0, 0.0, 0.0, 0.46))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# Slime-like enemy silhouette.
-	draw_circle(Vector2(0.0, -2.0), radius, body_color)
-	draw_arc(Vector2(0.0, -2.0), radius, 0.0, TAU, 24, Color("#211a37"), 3.0)
-	draw_circle(Vector2(-radius * 0.34, -radius * 0.12), 3.2, Color("#fff4dc"))
-	draw_circle(Vector2(radius * 0.34, -radius * 0.12), 3.2, Color("#fff4dc"))
-	draw_circle(Vector2(-radius * 0.34, -radius * 0.12), 1.5, Color("#211a37"))
-	draw_circle(Vector2(radius * 0.34, -radius * 0.12), 1.5, Color("#211a37"))
-	draw_line(Vector2(-radius * 0.35, radius * 0.36), Vector2(0.0, radius * 0.5), accent_color, 2.0)
-	draw_line(Vector2(0.0, radius * 0.5), Vector2(radius * 0.35, radius * 0.36), accent_color, 2.0)
+	if not is_instance_valid(_art_sprite):
+		match variant:
+			0:
+				_draw_bone_warden(body_color, accent_color, bob)
+			1:
+				_draw_hooded_thief(body_color, accent_color, bob)
+			_:
+				_draw_crystal_hound(body_color, accent_color, bob)
+	_draw_health_bar(accent_color)
 
-	# Health pip bar.
-	var bar_width := radius * 2.2
-	draw_rect(Rect2(Vector2(-bar_width * 0.5, -radius - 12.0), Vector2(bar_width, 4.0)), Color("#241a35"), true)
-	draw_rect(Rect2(Vector2(-bar_width * 0.5, -radius - 12.0), Vector2(bar_width * clampf(health / max_health, 0.0, 1.0), 4.0)), accent_color, true)
+func _draw_bone_warden(body_color: Color, accent_color: Color, bob: float) -> void:
+	var center := Vector2(0.0, bob)
+	draw_circle(center + Vector2(0.0, 4.0), radius, body_color)
+	_draw_cat_head(center + Vector2(0.0, -11.0), body_color, accent_color)
+	# Bone mask and shoulder armor.
+	draw_arc(center + Vector2(0.0, -12.0), 16.0, PI * 1.08, PI * 1.92, 18, Color("#b8aa8d"), 5.0)
+	draw_line(center + Vector2(-19.0, 1.0), center + Vector2(-30.0, 13.0), Color("#a6977a"), 6.0)
+	draw_line(center + Vector2(19.0, 1.0), center + Vector2(30.0, 13.0), Color("#a6977a"), 6.0)
+	# Curved saber.
+	draw_line(center + Vector2(15.0, 10.0), center + Vector2(37.0, -12.0), Color("#d9d5c8"), 5.0)
+	draw_arc(center + Vector2(34.0, -8.0), 13.0, -0.8, 1.3, 16, Color("#f4e9c9"), 3.0)
+
+func _draw_hooded_thief(body_color: Color, accent_color: Color, bob: float) -> void:
+	var center := Vector2(0.0, bob)
+	var cloak := PackedVector2Array([
+		center + Vector2(0.0, -32.0),
+		center + Vector2(25.0, -5.0),
+		center + Vector2(20.0, 25.0),
+		center + Vector2(-20.0, 25.0),
+		center + Vector2(-25.0, -5.0)
+	])
+	draw_colored_polygon(cloak, Color("#1a211b") if hit_flash <= 0.0 else body_color)
+	draw_polyline(PackedVector2Array([cloak[0], cloak[1], cloak[2], cloak[3], cloak[4], cloak[0]]), accent_color.darkened(0.45), 3.0)
+	_draw_cat_head(center + Vector2(0.0, -8.0), body_color, accent_color)
+	draw_arc(center + Vector2(0.0, -10.0), 22.0, PI, TAU, 24, Color("#344b38"), 7.0)
+	# Twin hooked blades.
+	for direction in [-1.0, 1.0]:
+		draw_line(center + Vector2(direction * 13.0, 8.0), center + Vector2(direction * 35.0, 20.0), Color("#aeb8aa"), 4.0)
+		draw_arc(center + Vector2(direction * 32.0, 15.0), 9.0, -1.0 if direction > 0.0 else 2.1, 1.2 if direction > 0.0 else 4.2, 12, Color("#d7e0d5"), 3.0)
+
+func _draw_crystal_hound(body_color: Color, accent_color: Color, bob: float) -> void:
+	var center := Vector2(0.0, bob + 2.0)
+	draw_circle(center + Vector2(0.0, 5.0), radius + 2.0, body_color)
+	_draw_cat_head(center + Vector2(0.0, -10.0), body_color, accent_color)
+	# Violet crystal spines.
+	for spine_index in range(5):
+		var x := -20.0 + spine_index * 10.0
+		var height := 20.0 + float((spine_index * 7) % 13)
+		var base := center + Vector2(x, -12.0)
+		var shard := PackedVector2Array([
+			base + Vector2(-5.0, 2.0),
+			base + Vector2(1.0, -height),
+			base + Vector2(6.0, 2.0)
+		])
+		draw_colored_polygon(shard, Color(accent_color.r, accent_color.g, accent_color.b, 0.78))
+		draw_polyline(PackedVector2Array([shard[0], shard[1], shard[2]]), accent_color.lightened(0.25), 1.3)
+	draw_arc(center + Vector2(0.0, 6.0), radius + 6.0, 0.2, PI - 0.2, 22, Color(accent_color.r, accent_color.g, accent_color.b, 0.55), 3.0)
+
+func _draw_cat_head(center: Vector2, body_color: Color, accent_color: Color) -> void:
+	draw_circle(center, 15.0, body_color.lightened(0.05))
+	var left_ear := PackedVector2Array([center + Vector2(-13.0, -8.0), center + Vector2(-10.0, -24.0), center + Vector2(-2.0, -13.0)])
+	var right_ear := PackedVector2Array([center + Vector2(13.0, -8.0), center + Vector2(10.0, -24.0), center + Vector2(2.0, -13.0)])
+	draw_colored_polygon(left_ear, body_color)
+	draw_colored_polygon(right_ear, body_color)
+	draw_circle(center + Vector2(-5.0, -2.0), 3.0, accent_color)
+	draw_circle(center + Vector2(5.0, -2.0), 3.0, accent_color)
+	draw_circle(center + Vector2(-5.0, -2.0), 1.2, Color("#120d0d"))
+	draw_circle(center + Vector2(5.0, -2.0), 1.2, Color("#120d0d"))
+	draw_line(center + Vector2(-3.0, 6.0), center + Vector2(0.0, 8.0), accent_color, 1.5)
+	draw_line(center + Vector2(0.0, 8.0), center + Vector2(3.0, 6.0), accent_color, 1.5)
+
+func _draw_health_bar(accent_color: Color) -> void:
+	var bar_width := radius * 2.4
+	var bar_y := -69.0 if is_instance_valid(_art_sprite) else -radius - 34.0
+	var bar_rect := Rect2(Vector2(-bar_width * 0.5, bar_y), Vector2(bar_width, 6.0))
+	draw_rect(bar_rect, Color("#130d0e"), true)
+	draw_rect(Rect2(bar_rect.position, Vector2(bar_width * clampf(health / max_health, 0.0, 1.0), bar_rect.size.y)), accent_color, true)
+	draw_rect(bar_rect, Color("#704037"), false, 1.0)
