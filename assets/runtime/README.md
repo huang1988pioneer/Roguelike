@@ -13,7 +13,10 @@ instructions.
 - `environment/`: high-detail rendered dungeon room (`dungeon-room-v2.png`)
 - `ui/`: ornate generated HUD overlay, portrait panel/card/skill frames, title
   art, branching dungeon minimap, and generated victory/defeat emblems
-- `portraits/`: party-card portraits
+- `portraits/`: high-detail transparent party-card portraits. The
+  `*-v2-generated.png` files are 1254×1254 ImageGen renders derived from the
+  approved white-cat, calico-cat, and blue-haired maid identity references;
+  the older small PNGs remain as compatibility fallbacks.
 - `icons/`: standalone inventory and combat-skill icons
 - `upgrades/`: paw, nine-lives, and cat-food card illustrations
 - `effects/`: generated v2 golden paw slash, violet vortex, and ice-crystal

@@ -14,7 +14,8 @@ for a before/after comparison.
 ## Included
 
 - 3 playable characters: 三花貓, 白貓, 藍髮女僕
-- high-resolution transparent hero cutouts plus generated 4×4 action and special
+- high-resolution transparent hero cutouts plus generated 1254×1254 party-card
+  portraits, 4×4 action, and special
   sheets for all 3 playable characters (`idle`, `walk`, `attack`, `skill`,
   `hurt`, `dash`, `death`, `victory`)
 - the active hero and the live party companion both use the generated action
@@ -68,6 +69,10 @@ The latest interface pass adds generated transparent overlays in
 `ui-skill-button-frame-v1-generated.png`. They are layered on top of the
 procedural Godot controls, so the mission text, inventory slots, skill buttons,
 and upgrade cards remain live and selectable.
+
+The party rail now uses the generated high-detail portraits in
+[`assets/runtime/portraits/`](assets/runtime/portraits/) rather than the small
+legacy crops, while retaining those crops as a load-time fallback.
 
 ## Run
 

@@ -31,6 +31,12 @@
         "size": [1254, 1254],
         "grid": [4, 4],
         "rows": { "dash": 0, "skill": 1, "death": 2, "victory": 3 }
+      },
+      "generated_portrait": {
+        "path": "../runtime/portraits/calico-v2-generated.png",
+        "size": [1254, 1254],
+        "background": "transparent",
+        "use": "party_card"
       }
     },
     {
@@ -53,6 +59,12 @@
         "size": [1254, 1254],
         "grid": [4, 4],
         "rows": { "dash": 0, "skill": 1, "death": 2, "victory": 3 }
+      },
+      "generated_portrait": {
+        "path": "../runtime/portraits/white-v2-generated.png",
+        "size": [1254, 1254],
+        "background": "transparent",
+        "use": "party_card"
       }
     },
     {
@@ -75,6 +87,12 @@
         "size": [1254, 1254],
         "grid": [4, 4],
         "rows": { "dash": 0, "skill": 1, "death": 2, "victory": 3 }
+      },
+      "generated_portrait": {
+        "path": "../runtime/portraits/maid-v2-generated.png",
+        "size": [1254, 1254],
+        "background": "transparent",
+        "use": "party_card"
       }
     }
   ]

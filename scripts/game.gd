@@ -40,6 +40,11 @@ const HERO_TEXTURE_PATHS := {
 	"calico": "res://assets/runtime/characters/calico-hero.png",
 	"maid": "res://assets/runtime/characters/maid-hero.png"
 }
+const PORTRAIT_PATHS := {
+	"white": "res://assets/runtime/portraits/white-v2-generated.png",
+	"calico": "res://assets/runtime/portraits/calico-v2-generated.png",
+	"maid": "res://assets/runtime/portraits/maid-v2-generated.png"
+}
 const ACTION_SHEET_PATHS := {
 	"white": "res://assets/runtime/characters/white-action-sheet-v1.png",
 	"calico": "res://assets/runtime/characters/calico-action-sheet-v1.png",
@@ -1361,12 +1366,17 @@ func _update_hud() -> void:
 		))
 
 func _get_portrait_texture(character_id: String) -> Texture2D:
-	var path := "res://assets/runtime/portraits/calico.png"
+	var path := String(PORTRAIT_PATHS.get(character_id, PORTRAIT_PATHS["calico"]))
+	var texture := load(path) as Texture2D
+	if texture != null:
+		return texture
+	# Keep the original small portraits as a safe fallback for older exports.
+	var fallback_path := "res://assets/runtime/portraits/calico.png"
 	if character_id == "white":
-		path = "res://assets/runtime/portraits/white.png"
+		fallback_path = "res://assets/runtime/portraits/white.png"
 	elif character_id == "maid":
-		path = "res://assets/runtime/portraits/maid.png"
-	return load(path) as Texture2D
+		fallback_path = "res://assets/runtime/portraits/maid.png"
+	return load(fallback_path) as Texture2D
 
 func _get_inventory_icon_texture(index: int) -> Texture2D:
 	return load(ITEM_ICON_PATHS[clampi(index, 0, ITEM_ICON_PATHS.size() - 1)]) as Texture2D

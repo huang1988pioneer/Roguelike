@@ -10,6 +10,8 @@ The first art pass follows the supplied brief:
   attack/skill, and hurt rows for each playable character
 - generated special sheet: matching 4×4 grid at 1254×1254, with dash,
   ultimate-skill, death, and victory rows for each playable character
+- generated party portrait: 1254×1254 square bust render for the left roster
+  rail, preserving each supplied character identity and transparent padding
 - background: genuine transparent RGBA
 - outline: dark, approximately 1–2 pixel at runtime scale
 - light: consistent upper-left direction
