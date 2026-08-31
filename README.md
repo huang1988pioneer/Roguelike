@@ -5,7 +5,11 @@ supplied dark-fantasy cat roguelite concept.  The production view combines a
 rendered dungeon, generated transparent actors and props, ornate HUD artwork,
 dynamic combat, a detailed minimap, missions, inventory, and wave upgrades.
 
-![Current Godot runtime](docs/screenshots/gameplay-runtime-v4.png)
+![Latest Godot runtime with generated UI overlays](docs/screenshots/gameplay-runtime-v5-generated-ui.png)
+
+The earlier runtime capture remains available at
+[`docs/screenshots/gameplay-runtime-v4.png`](docs/screenshots/gameplay-runtime-v4.png)
+for a before/after comparison.
 
 ## Included
 
@@ -16,7 +20,8 @@ dynamic combat, a detailed minimap, missions, inventory, and wave upgrades.
 - 3 independently generated shadow-cat enemy renders: archer, rogue, brute,
   plus a generated shadow-boss king for the final wave
 - generated dungeon room, ornate full-screen HUD, detailed branching minimap,
-  upgrade cards, skill/item icons, cat-kingdom base badge, and world loot
+  layered portrait-panel frames, upgrade-card frames, skill/item icons,
+  cat-kingdom base badge, and world loot
 - machine-readable inventory at [`assets/characters/manifest.json`](assets/characters/manifest.json)
 - concept-driven dark dungeon arena, three enemy archetypes, five-wave run,
   contact damage, minimap, missions, inventory, and functional upgrade cards
@@ -46,6 +51,14 @@ The art constraints and the background-cleaning workflow are recorded in
 the in-game gallery for comparison. `scripts/build-runtime-assets.sh` rebuilds
 the crops derived from the approved concept boards; generated standalone assets
 are documented in [`assets/runtime/README.md`](assets/runtime/README.md).
+
+The latest interface pass adds generated transparent overlays in
+[`assets/runtime/ui/`](assets/runtime/ui/): `hud-frame-v3-generated.png`,
+`ui-panel-frame-portrait-v1-generated.png`, and
+`ui-upgrade-card-frame-v1-generated.png`, plus the circular
+`ui-skill-button-frame-v1-generated.png`. They are layered on top of the
+procedural Godot controls, so the mission text, inventory slots, skill buttons,
+and upgrade cards remain live and selectable.
 
 ## Run
 

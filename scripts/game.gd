@@ -9,6 +9,10 @@ const CombatFX = preload("res://scripts/combat_fx.gd")
 const FloatingNumber = preload("res://scripts/floating_number.gd")
 const EnemyProjectile = preload("res://scripts/enemy_projectile.gd")
 const HUD_FRAME: Texture2D = preload("res://assets/runtime/ui/hud-frame-v2-transparent.png")
+const GENERATED_HUD_FRAME: Texture2D = preload("res://assets/runtime/ui/hud-frame-v3-generated.png")
+const GENERATED_PANEL_FRAME: Texture2D = preload("res://assets/runtime/ui/ui-panel-frame-portrait-v1-generated.png")
+const GENERATED_UPGRADE_CARD_FRAME: Texture2D = preload("res://assets/runtime/ui/ui-upgrade-card-frame-v1-generated.png")
+const GENERATED_SKILL_FRAME: Texture2D = preload("res://assets/runtime/ui/ui-skill-button-frame-v1-generated.png")
 const EFFECT_BOARD: Texture2D = preload("res://assets/concepts/combat-effects-items-board-v1.png")
 const PLAYER_ANCHOR: Texture2D = preload("res://assets/characters/reference/players-anchor-sheet.png")
 const ITEM_ICON_PATHS := [
@@ -757,12 +761,21 @@ func _build_hud() -> void:
 	var ornament := TextureRect.new()
 	ornament.name = "RenderedHUDFrame"
 	ornament.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	ornament.texture = HUD_FRAME
+	# The generated frame is a transparent overlay.  Keep the hand-authored
+	# frame constant above as a fallback for older imported asset caches.
+	ornament.texture = GENERATED_HUD_FRAME if GENERATED_HUD_FRAME != null else HUD_FRAME
 	ornament.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ornament.stretch_mode = TextureRect.STRETCH_SCALE
 	ornament.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	ornament.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(ornament)
+
+	# Generated panel borders add the fine metal/crystal detail visible in the
+	# concept art while keeping all existing labels and buttons procedural.
+	_add_generated_panel_frame(root, "GeneratedLeftPanelFrame", Vector2(8.0, 8.0), Vector2(282.0, 1008.0), 0.48)
+	_add_generated_panel_frame(root, "GeneratedMapPanelFrame", Vector2(1195.0, 12.0), Vector2(326.0, 326.0), 0.46)
+	_add_generated_panel_frame(root, "GeneratedInventoryPanelFrame", Vector2(1195.0, 500.0), Vector2(326.0, 260.0), 0.42)
+	_add_generated_panel_frame(root, "GeneratedSkillPanelFrame", Vector2(1180.0, 780.0), Vector2(341.0, 217.0), 0.44)
 
 	var logo := TextureRect.new()
 	logo.name = "GeneratedRogueliteLogo"
@@ -784,6 +797,27 @@ func _build_hud() -> void:
 	toast_text = _make_label(root, "", Vector2(518.0, 22.0), Vector2(500.0, 38.0), 19, Color("#fff1bd"))
 	toast_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_text.add_theme_stylebox_override("normal", _panel_style(Color(0.03, 0.025, 0.018, 0.72), Color(0.72, 0.48, 0.18, 0.55), 8, 1))
+
+func _add_generated_panel_frame(parent: Control, node_name: String, position: Vector2, size: Vector2, alpha: float) -> NinePatchRect:
+	var frame := NinePatchRect.new()
+	frame.name = node_name
+	frame.position = position
+	frame.size = size
+	frame.texture = GENERATED_PANEL_FRAME
+	frame.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	# Keep the generated ornament narrow enough that its dark iron sides do not
+	# dim the live text when a portrait frame is reused at a smaller width.
+	frame.patch_margin_left = 52
+	frame.patch_margin_top = 64
+	frame.patch_margin_right = 52
+	frame.patch_margin_bottom = 64
+	frame.axis_stretch_horizontal = NinePatchRect.AXIS_STRETCH_MODE_TILE_FIT
+	frame.axis_stretch_vertical = NinePatchRect.AXIS_STRETCH_MODE_TILE_FIT
+	frame.draw_center = false
+	frame.modulate = Color(1.0, 1.0, 1.0, alpha)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(frame)
+	return frame
 
 func _build_run_state_emblems(root: Control) -> void:
 	state_backdrop = ColorRect.new()
@@ -948,11 +982,23 @@ func _build_right_panel(root: Control) -> void:
 		[Color("#55d9ff"), "Q"]
 	]
 	for index in range(skill_data.size()):
+		var skill_position := Vector2(21.0 + index * 103.0, 43.0)
+		var skill_frame := TextureRect.new()
+		skill_frame.name = "GeneratedSkillButtonFrame%d" % index
+		skill_frame.position = skill_position - Vector2(5.0, 5.0)
+		skill_frame.size = Vector2(96.0, 96.0)
+		skill_frame.texture = GENERATED_SKILL_FRAME
+		skill_frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		skill_frame.stretch_mode = TextureRect.STRETCH_SCALE
+		skill_frame.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		skill_frame.modulate = Color(1.0, 1.0, 1.0, 0.86)
+		skill_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		skill_panel.add_child(skill_frame)
 		var skill := Button.new()
 		skill.text = ""
 		skill.icon = _get_skill_icon_texture(index)
 		skill.expand_icon = true
-		skill.position = Vector2(21.0 + index * 103.0, 43.0)
+		skill.position = skill_position
 		skill.size = Vector2(86.0, 86.0)
 		skill.focus_mode = Control.FOCUS_NONE
 		skill.add_theme_stylebox_override("normal", _panel_style(Color(0.03, 0.025, 0.02, 0.10), Color.TRANSPARENT, 43, 0))
@@ -1069,6 +1115,17 @@ func _build_upgrade_panel(root: Control) -> void:
 		card.add_theme_stylebox_override("pressed", _panel_style(Color(0.34, 0.25, 0.09, 0.52), card_data[index][3].lightened(0.2), 7, 3))
 		card.pressed.connect(_apply_upgrade.bind(String(card_data[index][0])))
 		panel.add_child(card)
+		var card_frame := TextureRect.new()
+		card_frame.name = "GeneratedUpgradeCardFrame"
+		card_frame.position = Vector2.ZERO
+		card_frame.size = card.size
+		card_frame.texture = GENERATED_UPGRADE_CARD_FRAME
+		card_frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		card_frame.stretch_mode = TextureRect.STRETCH_SCALE
+		card_frame.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		card_frame.modulate = Color(1.0, 1.0, 1.0, 0.82)
+		card_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(card_frame)
 		var card_icon := TextureRect.new()
 		card_icon.position = Vector2(61.0, 26.0)
 		card_icon.size = Vector2(108.0, 108.0)

@@ -7,7 +7,8 @@ instructions.
 - `characters/`: transparent white-cat, calico-cat, and blue-haired maid action renders
 - `enemies/`: standalone archer, rogue, armored brute, and generated shadow-boss king
 - `environment/`: high-detail rendered dungeon room (`dungeon-room-v2.png`)
-- `ui/`: ornate HUD overlay, title art, branching dungeon minimap, and generated victory/defeat emblems
+- `ui/`: ornate generated HUD overlay, portrait panel/card/skill frames, title
+  art, branching dungeon minimap, and generated victory/defeat emblems
 - `portraits/`: party-card portraits
 - `icons/`: standalone inventory and combat-skill icons
 - `upgrades/`: paw, nine-lives, and cat-food card illustrations
