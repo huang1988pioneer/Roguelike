@@ -7,6 +7,8 @@ instructions.
 - `characters/`: transparent white-cat, calico-cat, and blue-haired maid action
   renders. The `*-action-sheet-v1.png` files are 1254×1254 RGBA 4×4 sheets;
   rows are idle, walk, attack/skill, and hurt.
+  The `*-special-sheet-v1.png` files are matching 1254×1254 RGBA 4×4 sheets;
+  rows are dash, ultimate skill, defeat/death, and victory.
 - `enemies/`: standalone archer, rogue, armored brute, and generated shadow-boss king
 - `environment/`: high-detail rendered dungeon room (`dungeon-room-v2.png`)
 - `ui/`: ornate generated HUD overlay, portrait panel/card/skill frames, title

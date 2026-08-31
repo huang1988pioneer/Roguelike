@@ -717,6 +717,7 @@ func _on_player_died() -> void:
 	awaiting_upgrade = false
 	paused_by_user = false
 	_clear_enemy_projectiles()
+	player.play_action(&"death", 1.25)
 	player.set_input_enabled(false)
 	_set_upgrade_buttons_enabled(false)
 	_set_run_state_emblem(false, true)
@@ -801,6 +802,7 @@ func _finish_run() -> void:
 	game_over = true
 	awaiting_upgrade = false
 	_clear_enemy_projectiles()
+	player.play_action(&"victory", 1.1)
 	player.set_input_enabled(false)
 	_set_upgrade_buttons_enabled(false)
 	_set_run_state_emblem(true, false)

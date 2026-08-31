@@ -25,6 +25,12 @@
         "size": [1254, 1254],
         "grid": [4, 4],
         "rows": { "idle": 0, "walk": 1, "attack": 2, "skill": 2, "hurt": 3 }
+      },
+      "generated_special_sheet": {
+        "path": "../runtime/characters/calico-special-sheet-v1.png",
+        "size": [1254, 1254],
+        "grid": [4, 4],
+        "rows": { "dash": 0, "skill": 1, "death": 2, "victory": 3 }
       }
     },
     {
@@ -41,6 +47,12 @@
         "size": [1254, 1254],
         "grid": [4, 4],
         "rows": { "idle": 0, "walk": 1, "attack": 2, "skill": 2, "hurt": 3 }
+      },
+      "generated_special_sheet": {
+        "path": "../runtime/characters/white-special-sheet-v1.png",
+        "size": [1254, 1254],
+        "grid": [4, 4],
+        "rows": { "dash": 0, "skill": 1, "death": 2, "victory": 3 }
       }
     },
     {
@@ -57,6 +69,12 @@
         "size": [1254, 1254],
         "grid": [4, 4],
         "rows": { "idle": 0, "walk": 1, "attack": 2, "skill": 2, "hurt": 3 }
+      },
+      "generated_special_sheet": {
+        "path": "../runtime/characters/maid-special-sheet-v1.png",
+        "size": [1254, 1254],
+        "grid": [4, 4],
+        "rows": { "dash": 0, "skill": 1, "death": 2, "victory": 3 }
       }
     }
   ]

@@ -19,6 +19,11 @@ const ACTION_SHEET_PATHS := {
 	"calico": "res://assets/runtime/characters/calico-action-sheet-v1.png",
 	"maid": "res://assets/runtime/characters/maid-action-sheet-v1.png"
 }
+const SPECIAL_SHEET_PATHS := {
+	"white": "res://assets/runtime/characters/white-special-sheet-v1.png",
+	"calico": "res://assets/runtime/characters/calico-special-sheet-v1.png",
+	"maid": "res://assets/runtime/characters/maid-special-sheet-v1.png"
+}
 
 var character_id := "calico"
 var display_name := "三花貓"
@@ -40,6 +45,7 @@ var _hero_base_y := -18.0
 var _action_base_scale := Vector2.ONE
 var _action_base_y := -58.0
 var _uses_generated_action_sheet := false
+var _uses_generated_special_sheet := false
 var _attack_cooldown := 0.0
 var _attack_time := 0.0
 var _action_lock_time := 0.0
@@ -58,7 +64,7 @@ func set_input_enabled(enabled: bool) -> void:
 	if not enabled:
 		velocity = Vector2.ZERO
 		_virtual_move = Vector2.ZERO
-		if _attack_time <= 0.0:
+		if _attack_time <= 0.0 and _action_lock_time <= 0.0:
 			_set_animation(&"idle")
 
 func set_virtual_move(move_direction: Vector2) -> void:
@@ -155,14 +161,18 @@ func _build_animations() -> void:
 	var sprite_frames := SpriteFrames.new()
 	if sprite_frames.has_animation("default"):
 		sprite_frames.remove_animation("default")
-	var animation_rates: Dictionary = {"idle": 6.0, "walk": 10.0, "attack": 12.0, "skill": 10.0, "hurt": 8.0}
+	var animation_rates: Dictionary = {"idle": 6.0, "walk": 10.0, "attack": 12.0, "skill": 10.0, "hurt": 8.0, "dash": 12.0, "death": 5.0, "victory": 6.0}
 	var action_rows: Dictionary = {"idle": 0, "walk": 1, "attack": 2, "skill": 2, "hurt": 3}
+	var special_rows: Dictionary = {"dash": 0, "skill": 1, "death": 2, "victory": 3}
 	var action_sheet_path := String(ACTION_SHEET_PATHS.get(character_id, ""))
 	var action_sheet := load(action_sheet_path) as Texture2D if action_sheet_path != "" else null
 	_uses_generated_action_sheet = action_sheet != null and action_sheet.get_width() >= 4 and action_sheet.get_height() >= 4
-	if _uses_generated_action_sheet:
-		var frame_width := float(action_sheet.get_width()) / 4.0
-		var frame_height := float(action_sheet.get_height()) / 4.0
+	var special_sheet_path := String(SPECIAL_SHEET_PATHS.get(character_id, ""))
+	var special_sheet := load(special_sheet_path) as Texture2D if special_sheet_path != "" else null
+	_uses_generated_special_sheet = special_sheet != null and special_sheet.get_width() >= 4 and special_sheet.get_height() >= 4
+	var scale_sheet = action_sheet if _uses_generated_action_sheet else special_sheet
+	if scale_sheet != null:
+		var frame_height := float(scale_sheet.get_height()) / 4.0
 		var target_height := 224.0
 		match character_id:
 			"white":
@@ -176,10 +186,20 @@ func _build_animations() -> void:
 		sprite_frames.add_animation(animation_name)
 		sprite_frames.set_animation_speed(animation_name, animation_rates[animation_name])
 		sprite_frames.set_animation_loop(animation_name, animation_name == "idle" or animation_name == "walk")
-		if _uses_generated_action_sheet:
+		var animation_key := String(animation_name)
+		if _uses_generated_special_sheet and special_rows.has(animation_key):
+			var frame_width := float(special_sheet.get_width()) / 4.0
+			var frame_height := float(special_sheet.get_height()) / 4.0
+			var row_index := int(special_rows.get(animation_key, 0))
+			for column in range(4):
+				var frame := AtlasTexture.new()
+				frame.atlas = special_sheet
+				frame.region = Rect2(float(column) * frame_width, float(row_index) * frame_height, frame_width, frame_height)
+				sprite_frames.add_frame(animation_name, frame)
+		elif _uses_generated_action_sheet:
 			var frame_width := float(action_sheet.get_width()) / 4.0
 			var frame_height := float(action_sheet.get_height()) / 4.0
-			var row_index := int(action_rows.get(animation_name, 0))
+			var row_index := int(action_rows.get(animation_key, 0))
 			for column in range(4):
 				var frame := AtlasTexture.new()
 				frame.atlas = action_sheet
@@ -190,6 +210,8 @@ func _build_animations() -> void:
 			if legacy_animation_name == "skill":
 				legacy_animation_name = "attack"
 			elif legacy_animation_name == "hurt":
+				legacy_animation_name = "idle"
+			elif legacy_animation_name == "dash" or legacy_animation_name == "death" or legacy_animation_name == "victory":
 				legacy_animation_name = "idle"
 			var path := "res://assets/characters/%s/%s.png" % [character_id, legacy_animation_name]
 			var sheet := load(path) as Texture2D
@@ -212,7 +234,7 @@ func _build_high_detail_sprite() -> void:
 	var hero_texture := load(path) as Texture2D
 	if hero_texture == null:
 		push_error("Missing high-detail character texture: %s" % path)
-		_sprite.visible = _uses_generated_action_sheet
+		_sprite.visible = _uses_generated_action_sheet or _uses_generated_special_sheet
 		return
 	var target_height := 224.0
 	_hero_base_y = -25.0
@@ -235,8 +257,8 @@ func _build_high_detail_sprite() -> void:
 	# Generated 4x4 sheets are the primary animated layer.  The individually
 	# generated production cutout remains underneath as a safe fallback when an
 	# action sheet is absent or cannot be imported.
-	_sprite.visible = _uses_generated_action_sheet
-	_hero_sprite.visible = not _uses_generated_action_sheet
+	_sprite.visible = _uses_generated_action_sheet or _uses_generated_special_sheet
+	_hero_sprite.visible = not (_uses_generated_action_sheet or _uses_generated_special_sheet)
 
 func _physics_process(delta: float) -> void:
 	if not _configured:
@@ -268,14 +290,15 @@ func _physics_process(delta: float) -> void:
 	if input_enabled and Input.is_action_just_pressed("attack"):
 		perform_attack()
 
-	if _attack_time <= 0.0 and _action_lock_time <= 0.0:
+	var terminal_animation_active := not input_enabled and is_instance_valid(_sprite) and (_sprite.animation == &"death" or _sprite.animation == &"victory")
+	if _attack_time <= 0.0 and _action_lock_time <= 0.0 and not terminal_animation_active:
 		_set_animation(&"walk" if input_direction.length_squared() > 0.0 else &"idle")
 	_update_high_detail_pose(input_direction)
 	queue_redraw()
 
 func _update_high_detail_pose(input_direction: Vector2) -> void:
 	var moving := input_direction.length_squared() > 0.0
-	if _uses_generated_action_sheet and is_instance_valid(_sprite):
+	if (_uses_generated_action_sheet or _uses_generated_special_sheet) and is_instance_valid(_sprite):
 		var bob_amplitude := 2.3 if moving else 1.1
 		var bob_speed := 10.0 if moving else 3.8
 		_sprite.position.y = _action_base_y + sin(_elapsed * bob_speed) * bob_amplitude
@@ -330,8 +353,12 @@ func take_damage(amount: float) -> void:
 	health = maxf(0.0, health - amount)
 	_update_world_tag()
 	_damage_invulnerability = 0.35
-	_action_lock_time = maxf(_action_lock_time, _damage_invulnerability)
-	_set_animation(&"hurt")
+	if health <= 0.0:
+		_action_lock_time = maxf(_action_lock_time, 1.2)
+		_set_animation(&"death")
+	else:
+		_action_lock_time = maxf(_action_lock_time, _damage_invulnerability)
+		_set_animation(&"hurt")
 	if is_instance_valid(_sprite):
 		_sprite.modulate = Color("#ff9eae")
 	if is_instance_valid(_hero_sprite):

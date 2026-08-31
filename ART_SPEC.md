@@ -8,6 +8,8 @@ The first art pass follows the supplied brief:
 - legacy runtime cell: 64×64 pixels, 2×2 sheet (four frames)
 - generated action sheet: 4×4 grid at 1254×1254, with idle, walk,
   attack/skill, and hurt rows for each playable character
+- generated special sheet: matching 4×4 grid at 1254×1254, with dash,
+  ultimate-skill, death, and victory rows for each playable character
 - background: genuine transparent RGBA
 - outline: dark, approximately 1–2 pixel at runtime scale
 - light: consistent upper-left direction
@@ -60,6 +62,8 @@ artwork and controls:
 - generated shadow-cat archers, hooded rogues, and armored brutes with
   separation/orbit steering;
 - golden, violet, and cyan attack effects tied to the three playable heroes.
+- skill, death, and victory states use the generated special character sheets
+  instead of static placeholders.
 - independent gold, violet-orb, and blue-soul world loot layers;
 - an ornate rendered HUD and detailed generated minimap with a live player marker.
 

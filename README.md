@@ -14,10 +14,12 @@ for a before/after comparison.
 ## Included
 
 - 3 playable characters: 三花貓, 白貓, 藍髮女僕
-- high-resolution transparent hero cutouts plus generated 4×4 action sheets for
-  all 3 playable characters (`idle`, `walk`, `attack/skill`, `hurt`)
+- high-resolution transparent hero cutouts plus generated 4×4 action and special
+  sheets for all 3 playable characters (`idle`, `walk`, `attack`, `skill`,
+  `hurt`, `dash`, `death`, `victory`)
 - the active hero and the live party companion both use the generated action
-  sheets, including companion auto-attack poses
+  sheets, including companion auto-attack poses; special sheets drive the
+  character-specific skill, defeat, and victory moments
 - 3 legacy animation states each: `idle`, `walk`, `attack`, retained as a
   functional fallback
 - 3 independently generated shadow-cat enemy renders: archer, rogue, brute,
@@ -46,8 +48,9 @@ for a before/after comparison.
 
 Production bitmap assets live under [`assets/runtime/`](assets/runtime/).
 The game loads the generated 4×4 character sheets into `AnimatedSprite2D` for
-live idle, walk, attack, skill, and hurt poses. The high-detail cutouts and
-legacy 64×64 sheets remain available as fallbacks. The HUD,
+live idle, walk, attack, skill, and hurt poses, while the special sheets add
+dash, ultimate, death, and victory frames. The high-detail cutouts and legacy
+64×64 sheets remain available as fallbacks. The HUD,
 minimap, upgrade art, combat effects, and loot are separate layers, so gameplay
 state remains interactive instead of being baked into one screenshot.
 
