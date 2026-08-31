@@ -48,6 +48,9 @@ var _uses_generated_action_sheet := false
 var _uses_generated_special_sheet := false
 var _attack_cooldown := 0.0
 var _attack_time := 0.0
+var _dash_cooldown := 0.0
+var _dash_time := 0.0
+var _dash_direction := Vector2.DOWN
 var _action_lock_time := 0.0
 var _damage_invulnerability := 0.0
 var _facing := Vector2.DOWN
@@ -64,6 +67,7 @@ func set_input_enabled(enabled: bool) -> void:
 	if not enabled:
 		velocity = Vector2.ZERO
 		_virtual_move = Vector2.ZERO
+		_dash_time = 0.0
 		if _attack_time <= 0.0 and _action_lock_time <= 0.0:
 			_set_animation(&"idle")
 
@@ -266,6 +270,8 @@ func _physics_process(delta: float) -> void:
 	_elapsed += delta
 	_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
 	_attack_time = maxf(0.0, _attack_time - delta)
+	_dash_cooldown = maxf(0.0, _dash_cooldown - delta)
+	_dash_time = maxf(0.0, _dash_time - delta)
 	_action_lock_time = maxf(0.0, _action_lock_time - delta)
 	_damage_invulnerability = maxf(0.0, _damage_invulnerability - delta)
 	if _damage_invulnerability <= 0.0:
@@ -281,7 +287,12 @@ func _physics_process(delta: float) -> void:
 			input_direction = _virtual_move
 	if input_direction.length_squared() > 0.0:
 		_facing = input_direction.normalized()
-	velocity = input_direction * speed
+	if input_enabled and Input.is_action_just_pressed("dash"):
+		perform_dash(input_direction)
+	if _dash_time > 0.0:
+		velocity = _dash_direction * 720.0
+	else:
+		velocity = input_direction * speed
 	move_and_slide()
 
 	global_position.x = clampf(global_position.x, movement_bounds.position.x + 44.0, movement_bounds.end.x - 44.0)
@@ -305,7 +316,10 @@ func _update_high_detail_pose(input_direction: Vector2) -> void:
 		if absf(_facing.x) > 0.08:
 			var authored_facing_right := character_id != "white"
 			_sprite.flip_h = (_facing.x < 0.0) if authored_facing_right else (_facing.x > 0.0)
-		if _attack_time > 0.0:
+		if _dash_time > 0.0:
+			_sprite.rotation = lerpf(_sprite.rotation, _dash_direction.angle() + PI * 0.5, 0.35)
+			_sprite.scale = _action_base_scale * Vector2(1.14, 0.88)
+		elif _attack_time > 0.0:
 			var attack_progress := 1.0 - _attack_time / 0.44
 			var direction_sign := -1.0 if _facing.x < 0.0 else 1.0
 			_sprite.rotation = sin(attack_progress * PI) * 0.08 * direction_sign
@@ -323,7 +337,10 @@ func _update_high_detail_pose(input_direction: Vector2) -> void:
 		# White faces left; calico and maid face right in their production renders.
 		var authored_facing_right := character_id != "white"
 		_hero_sprite.flip_h = (_facing.x < 0.0) if authored_facing_right else (_facing.x > 0.0)
-	if _attack_time > 0.0:
+	if _dash_time > 0.0:
+		_hero_sprite.rotation = lerpf(_hero_sprite.rotation, _dash_direction.angle() + PI * 0.5, 0.35)
+		_hero_sprite.scale = _hero_base_scale * Vector2(1.16, 0.86)
+	elif _attack_time > 0.0:
 		var attack_progress := 1.0 - _attack_time / 0.44
 		var direction_sign := -1.0 if _facing.x < 0.0 else 1.0
 		_hero_sprite.rotation = sin(attack_progress * PI) * 0.12 * direction_sign
@@ -333,13 +350,26 @@ func _update_high_detail_pose(input_direction: Vector2) -> void:
 		_hero_sprite.scale = _hero_sprite.scale.lerp(_hero_base_scale, 0.22)
 
 func perform_attack() -> void:
-	if _attack_cooldown > 0.0 or _attack_time > 0.0:
+	if _attack_cooldown > 0.0 or _attack_time > 0.0 or _dash_time > 0.0:
 		return
 	_attack_cooldown = 0.55
 	_attack_time = 0.44
 	_action_lock_time = _attack_time
 	_set_animation(&"attack")
 	attack_started.emit(global_position + _facing * 18.0, _facing, attack_damage, attack_reach)
+
+func perform_dash(input_direction: Vector2 = Vector2.ZERO) -> void:
+	if not input_enabled or _dash_cooldown > 0.0 or _dash_time > 0.0 or _attack_time > 0.0:
+		return
+	var direction := input_direction.normalized() if input_direction.length_squared() > 0.001 else _facing.normalized()
+	if direction.length_squared() <= 0.001:
+		direction = Vector2.DOWN
+	_facing = direction
+	_dash_direction = direction
+	_dash_cooldown = 1.1
+	_dash_time = 0.22
+	_action_lock_time = maxf(_action_lock_time, 0.36)
+	_set_animation(&"dash")
 
 func play_action(animation_name: StringName, duration: float = 0.62) -> void:
 	if not is_instance_valid(_sprite) or not _sprite.sprite_frames.has_animation(animation_name):
@@ -348,7 +378,7 @@ func play_action(animation_name: StringName, duration: float = 0.62) -> void:
 	_set_animation(animation_name)
 
 func take_damage(amount: float) -> void:
-	if _damage_invulnerability > 0.0 or health <= 0.0:
+	if _damage_invulnerability > 0.0 or _dash_time > 0.0 or health <= 0.0:
 		return
 	health = maxf(0.0, health - amount)
 	_update_world_tag()
@@ -369,6 +399,8 @@ func take_damage(amount: float) -> void:
 
 func restore_full_health() -> void:
 	health = max_health
+	_dash_cooldown = 0.0
+	_dash_time = 0.0
 	_update_world_tag()
 	health_changed.emit(health, max_health)
 

@@ -150,6 +150,7 @@ var touch_layer: CanvasLayer
 var touch_gameplay_controls: Control
 var touch_pause_button: Button
 var touch_skill_button: Button
+var touch_dash_button: Button
 var virtual_move_state := {"up": false, "down": false, "left": false, "right": false}
 var companion_action_character_id := ""
 var companion_action_lock_time := 0.0
@@ -299,7 +300,8 @@ func _ensure_input_actions() -> void:
 		"move_up": [KEY_W, KEY_UP],
 		"move_down": [KEY_S, KEY_DOWN],
 		"attack": [KEY_SPACE, KEY_ENTER],
-		"skill": [KEY_Q]
+		"skill": [KEY_Q],
+		"dash": [KEY_SHIFT]
 	}
 	for action_name in action_keys:
 		if not InputMap.has_action(action_name):
@@ -1146,7 +1148,7 @@ func _build_right_panel(root: Control) -> void:
 		key_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	skill_cooldown_text = _make_label(skill_panel, "", Vector2(12.0, 151.0), Vector2(317.0, 17.0), 11, Color("#f0c878"))
 	skill_cooldown_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	status_text = _make_label(skill_panel, "WASD 移動 · Space 攻擊 · Q 技能\n1 / 2 / 3 切換角色 · G 圖鑑 · Esc 暫停", Vector2(12.0, 173.0), Vector2(317.0, 31.0), 10, Color("#c8d6e7"))
+	status_text = _make_label(skill_panel, "WASD 移動 · Space 攻擊 · Q 技能 · Shift 翻滾\n1 / 2 / 3 切換角色 · G 圖鑑 · Esc 暫停", Vector2(12.0, 173.0), Vector2(317.0, 31.0), 10, Color("#c8d6e7"))
 	status_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _build_mobile_controls() -> void:
@@ -1198,6 +1200,9 @@ func _build_mobile_controls() -> void:
 	touch_skill_button = _make_touch_button(touch_gameplay_controls, "技能\nQ", Vector2(1002.0, 646.0), Vector2(142.0, 70.0), 16)
 	touch_skill_button.name = "VirtualSkill"
 	touch_skill_button.pressed.connect(_touch_skill)
+	touch_dash_button = _make_touch_button(touch_gameplay_controls, "翻滾\nShift", Vector2(1002.0, 726.0), Vector2(142.0, 70.0), 16)
+	touch_dash_button.name = "VirtualDash"
+	touch_dash_button.pressed.connect(_touch_dash)
 
 func _make_touch_button(parent: Node, label_text: String, position: Vector2, size: Vector2, font_size: int) -> Button:
 	var button := Button.new()
@@ -1234,6 +1239,10 @@ func _touch_attack() -> void:
 func _touch_skill() -> void:
 	if is_instance_valid(player) and not game_over and not awaiting_upgrade and not paused_by_user:
 		_cast_skill()
+
+func _touch_dash() -> void:
+	if is_instance_valid(player) and not game_over and not awaiting_upgrade and not paused_by_user:
+		player.perform_dash()
 
 func _build_upgrade_panel(root: Control) -> void:
 	var panel := _make_panel(root, Vector2(385.0, 680.0), Vector2(760.0, 332.0), Color.TRANSPARENT, Color.TRANSPARENT, 10, 0)

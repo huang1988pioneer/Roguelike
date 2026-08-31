@@ -64,6 +64,8 @@ artwork and controls:
 - golden, violet, and cyan attack effects tied to the three playable heroes.
 - skill, death, and victory states use the generated special character sheets
   instead of static placeholders.
+- the generated dash row is driven by a directional Shift/touch roll with a
+  short invulnerability window.
 - independent gold, violet-orb, and blue-soul world loot layers;
 - an ornate rendered HUD and detailed generated minimap with a live player marker.
 

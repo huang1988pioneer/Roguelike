@@ -77,13 +77,14 @@ Open the folder in Godot 4.7.x and press **Run Project**, or launch the local
 - `WASD` or arrow keys move
 - `Space` or `Enter` attacks
 - `Q` casts the selected character's area skill (5-second cooldown)
+- `Shift` performs a directional dash/roll with a short invulnerability window
 - `1`, `2`, `3` switch between the three players
 - `Esc` pauses or resumes the run
 - `R` restarts after defeat or victory
 - `G` opens the in-game concept gallery; `Esc` closes it
 - click or tap an inventory slot to consume an item; the `xN` badge shows its
   remaining charges
-- Android/iOS builds expose an on-screen D-pad, attack button, skill button,
+- Android/iOS builds expose an on-screen D-pad, attack, skill, and dash buttons,
   pause button, and tappable character/skill controls
 
 ## Cross-platform exports
