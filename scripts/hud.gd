@@ -95,9 +95,9 @@ func build(characters: Array[Dictionary]) -> void:
 	toast_text.add_theme_stylebox_override("normal", RoguelikeUIStyle.panel_style(Color(0.03, 0.025, 0.018, 0.72), Color(0.72, 0.48, 0.18, 0.55), 8, 1))
 
 
-func configure_minimap(target: Node2D, bounds: Rect2) -> void:
+func configure_minimap(target: Node2D, bounds: Rect2, dungeon = null) -> void:
 	if is_instance_valid(minimap) and minimap.has_method("configure"):
-		minimap.configure(target, bounds)
+		minimap.configure(target, bounds, dungeon)
 
 
 func set_world_bounds(bounds: Rect2) -> void:
@@ -121,7 +121,7 @@ func set_status(text: String, color: Color) -> void:
 
 
 func set_default_status() -> void:
-	set_status("WASD 移動 · Space 攻擊 · Q 技能\n點擊道具使用 · 1 / 2 / 3 切換角色 · Esc 暫停", Color("#c8d6e7"))
+	set_status("WASD 走進大門換房 · Space 攻擊 · Q 技能\n點擊道具使用 · 1 / 2 / 3 切換角色 · Esc 暫停", Color("#c8d6e7"))
 
 
 func set_upgrade_enabled(enabled: bool) -> void:
@@ -146,7 +146,6 @@ func refresh(state: Dictionary) -> void:
 	if not is_instance_valid(player):
 		return
 	var run_time := float(state.get("run_time", 0.0))
-	var wave := int(state.get("wave", 1))
 	var run_won := bool(state.get("run_won", false))
 	var game_over := bool(state.get("game_over", false))
 	var paused_by_user := bool(state.get("paused_by_user", false))
@@ -156,6 +155,7 @@ func refresh(state: Dictionary) -> void:
 	var crystals := int(state.get("crystals", 0))
 	var kills := int(state.get("kills", 0))
 	var loot_collected := int(state.get("loot_collected", 0))
+	var loot_total := int(state.get("loot_total", RoguelikeCatalog.WORLD_LOOT.size()))
 	var enemy_count := int(state.get("enemy_count", 0))
 	var skill_cooldown := float(state.get("skill_cooldown", 0.0))
 	var shield_points := float(state.get("shield_points", 0.0))
@@ -163,18 +163,29 @@ func refresh(state: Dictionary) -> void:
 	var inventory_charges: Array = state.get("inventory_charges", [])
 	var characters: Array = state.get("characters", [])
 	var play_area: Rect2 = state.get("play_area", Rect2())
+	var room_name := String(state.get("room_name", "地牢"))
+	var rooms_visited := int(state.get("rooms_visited", 1))
+	var rooms_total := int(state.get("rooms_total", 1))
+	var room_kind := String(state.get("room_kind", "combat"))
+	var room_cleared := bool(state.get("room_cleared", false))
+	var upgrades_picked := int(state.get("upgrades_picked", 0))
 	set_world_bounds(play_area)
 
 	var minutes := int(run_time / 60.0)
 	var seconds := int(run_time) % 60
-	var wave_label := "BOSS" if wave >= RoguelikeCatalog.MAX_WAVE and not run_won else str(wave)
-	wave_text.text = "關卡 3-%s    %02d:%02d" % [wave_label, minutes, seconds]
+	wave_text.text = "%s    %02d:%02d" % [room_name, minutes, seconds]
 	score_text.text = "●  %d     ◆  %d     🐾  %d" % [coins, crystals, kills]
-	var enemy_goal := "擊敗所有敵人　%d 隻" % enemy_count
-	if wave >= RoguelikeCatalog.MAX_WAVE and not game_over:
-		enemy_goal = "最終 Boss 波　%d 隻" % enemy_count
-	var upgrade_state := "完成" if upgrade_claimed else ("選擇中" if awaiting_upgrade else "待解鎖")
-	mission_text.text = "%s\n拾取地牢寶物　%d/%d\n本波強化　　　%s" % [enemy_goal, loot_collected, RoguelikeCatalog.WORLD_LOOT.size(), upgrade_state]
+	var enemy_goal := "走進發光的門，探索地牢"
+	if room_kind == "boss" and not game_over and not run_won:
+		enemy_goal = "擊敗暗影君王　剩餘 %d" % enemy_count if enemy_count > 0 else "王座已清空"
+	elif not room_cleared and enemy_count > 0:
+		enemy_goal = "擊敗此房敵人　剩餘 %d" % enemy_count
+	elif room_cleared:
+		enemy_goal = "大門已開　走進門廊換房"
+	var upgrade_state := "%d/%d" % [upgrades_picked, 3]
+	if awaiting_upgrade and not upgrade_claimed:
+		upgrade_state = "可選擇"
+	mission_text.text = "%s\n探索 %d/%d 房　寶物 %d/%d\n強化 %s" % [enemy_goal, rooms_visited, rooms_total, loot_collected, loot_total, upgrade_state]
 	var shield_summary := ""
 	if shield_points > 0.0:
 		shield_summary = " · 護盾 %d" % int(round(shield_points))
@@ -184,7 +195,7 @@ func refresh(state: Dictionary) -> void:
 			break
 		var charges: int = int(inventory_charges[index])
 		inventory_count_labels[index].text = "x%d" % charges
-		var usable := charges > 0 and not game_over and not awaiting_upgrade and not paused_by_user
+		var usable := charges > 0 and not game_over and not paused_by_user
 		inventory_buttons[index].disabled = not usable
 		inventory_buttons[index].modulate = Color("#6b675e") if charges <= 0 else Color.WHITE
 	if is_instance_valid(skill_cooldown_text):
@@ -438,13 +449,13 @@ func _build_right_panel(root: Control) -> void:
 		key_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	skill_cooldown_text = RoguelikeUIStyle.make_label(skill_panel, "", Vector2(12.0, 151.0), Vector2(317.0, 17.0), 11, Color("#f0c878"))
 	skill_cooldown_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	status_text = RoguelikeUIStyle.make_label(skill_panel, "WASD 移動 · Space 攻擊 · Q 技能 · Shift 翻滾\n1 / 2 / 3 切換角色 · G 圖鑑 · Esc 暫停", Vector2(12.0, 173.0), Vector2(317.0, 31.0), 10, Color("#c8d6e7"))
+	status_text = RoguelikeUIStyle.make_label(skill_panel, "WASD 走進大門換房 · Space 攻擊 · Q 技能\n1 / 2 / 3 切換角色 · G 圖鑑 · Esc 暫停", Vector2(12.0, 173.0), Vector2(317.0, 31.0), 10, Color("#c8d6e7"))
 	status_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
 func _build_upgrade_panel(root: Control) -> void:
 	var panel := RoguelikeUIStyle.make_panel(root, Vector2(385.0, 680.0), Vector2(760.0, 332.0), Color.TRANSPARENT, Color.TRANSPARENT, 10, 0)
-	var title := RoguelikeUIStyle.make_label(panel, "選擇本波強化", Vector2(10.0, 10.0), Vector2(740.0, 34.0), 21, Color("#f0c878"))
+	var title := RoguelikeUIStyle.make_label(panel, "選擇強化", Vector2(10.0, 10.0), Vector2(740.0, 34.0), 21, Color("#f0c878"))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var card_data := [
 		["power", "爪擊連星", "攻擊力 +15%", Color("#e8ad42")],

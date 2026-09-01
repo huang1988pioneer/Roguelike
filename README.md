@@ -81,7 +81,7 @@ legacy crops, while retaining those crops as a load-time fallback.
 Open the folder in Godot 4.7.x and press **Run Project**, or launch the local
 `project.godot` directly. In the prototype:
 
-- `WASD` or arrow keys move
+- `WASD` or arrow keys move; walk into a glowing door to change rooms
 - `Space` or `Enter` attacks
 - `Q` casts the selected character's area skill (5-second cooldown)
 - `Shift` performs a directional dash/roll with a short invulnerability window
@@ -108,26 +108,26 @@ godot --headless --path . --export-release "Android"
 godot --headless --path . --export-release "iOS"
 ```
 
-The latest verified local build set is `dist/v1.0.4/`:
+The latest verified local build set is `dist/v1.0.5/`:
 
-- `dist/v1.0.4/Roguelike-v1.0.4-windows-x86_64.exe` — Windows PE32+ x86_64
+- `dist/v1.0.5/Roguelike-v1.0.5-windows-x86_64.exe` — Windows PE32+ x86_64
   executable with the project data embedded.
-- `dist/v1.0.4/Roguelike-v1.0.4-macos-universal.app` and
-  `Roguelike-v1.0.4-macos-universal.zip` — Universal (arm64 + x86_64) macOS
+- `dist/v1.0.5/Roguelike-v1.0.5-macos-universal.app` and
+  `Roguelike-v1.0.5-macos-universal.zip` — Universal (arm64 + x86_64) macOS
   app, ad-hoc signed for local testing. It is not Developer ID signed or
   notarized.
-- `dist/v1.0.4/Roguelike-v1.0.4-android.apk` — Android APK containing arm64
+- `dist/v1.0.5/Roguelike-v1.0.5-android.apk` — Android APK containing arm64
   and armeabi-v7a libraries. This local rebuild has no release keystore and
   is unsigned; sign it before device/distribution use.
-- `dist/v1.0.4/Roguelike-v1.0.4-ios-xcode-project.zip` — generated iOS
-  Xcode project, `Roguelike-v1.0.4-ios.pck`, and required frameworks. A signed IPA requires
+- `dist/v1.0.5/Roguelike-v1.0.5-ios-xcode-project.zip` — generated iOS
+  Xcode project, `Roguelike-v1.0.5-ios.pck`, and required frameworks. A signed IPA requires
   accepting the local Xcode license and supplying a real Apple Developer Team
   ID, provisioning profile, and signing identity; the current environment
   stopped at that Xcode archive step, so no installable IPA is claimed.
 
-`dist/v1.0.4/SHA256SUMS.txt` records checksums for the distributable files.
+`dist/v1.0.5/SHA256SUMS.txt` records checksums for the distributable files.
 
-v1.0.4 keeps the same playable loop and splits the 1,400-line scene root into
-shared catalog, HUD, UI style, and sprite-sheet helpers. Runtime redraws for
-the HUD, minimap, arena, and enemies are now dirty/throttled instead of
-running every frame.
+v1.0.5 replaces the single-room wave loop with a branching 8-room dungeon:
+walk into a glowing door to change scenes, locked doors until the room is
+cleared, persistent loot/clears, and a live minimap that matches the real
+layout.

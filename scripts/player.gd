@@ -19,6 +19,7 @@ var health := 100.0
 var attack_damage := 20.0
 var attack_reach := 96.0
 var movement_bounds := Rect2(294.0, 54.0, 900.0, 612.0)
+var open_exits: Array[String] = []
 
 var _sprite: AnimatedSprite2D
 var _hero_sprite: Sprite2D
@@ -47,6 +48,10 @@ var _virtual_move := Vector2.ZERO
 
 func set_movement_bounds(bounds: Rect2) -> void:
 	movement_bounds = bounds
+
+
+func set_open_exits(exits: Array[String]) -> void:
+	open_exits = exits
 
 func set_input_enabled(enabled: bool) -> void:
 	input_enabled = enabled
@@ -265,8 +270,12 @@ func _physics_process(delta: float) -> void:
 		velocity = input_direction * speed
 	move_and_slide()
 
-	global_position.x = clampf(global_position.x, movement_bounds.position.x + 44.0, movement_bounds.end.x - 44.0)
-	global_position.y = clampf(global_position.y, movement_bounds.position.y + 48.0, movement_bounds.end.y - 42.0)
+	var pad_left := 18.0 if open_exits.has("west") else 44.0
+	var pad_right := 18.0 if open_exits.has("east") else 44.0
+	var pad_top := 18.0 if open_exits.has("north") else 48.0
+	var pad_bottom := 18.0 if open_exits.has("south") else 42.0
+	global_position.x = clampf(global_position.x, movement_bounds.position.x + pad_left, movement_bounds.end.x - pad_right)
+	global_position.y = clampf(global_position.y, movement_bounds.position.y + pad_top, movement_bounds.end.y - pad_bottom)
 
 	if input_enabled and Input.is_action_just_pressed("attack"):
 		perform_attack()

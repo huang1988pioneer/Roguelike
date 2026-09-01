@@ -7,6 +7,7 @@ const ConceptGallery = preload("res://scripts/concept_gallery.gd")
 const CombatFX = preload("res://scripts/combat_fx.gd")
 const FloatingNumber = preload("res://scripts/floating_number.gd")
 const EnemyProjectile = preload("res://scripts/enemy_projectile.gd")
+const Dungeon = preload("res://scripts/dungeon.gd")
 
 var characters: Array[Dictionary] = RoguelikeCatalog.default_characters()
 var arena: RoguelikeArena
@@ -36,6 +37,12 @@ var run_won := false
 var awaiting_upgrade := false
 var paused_by_user := false
 var upgrade_claimed := false
+var upgrades_picked := 0
+var dungeon
+var fade_rect: ColorRect
+var transition_busy := false
+var door_cooldown := 0.0
+var locked_door_toast_timer := 0.0
 var companion_attack_timer := 0.8
 var loot_collected := 0
 var skill_cooldown := 0.0
@@ -58,9 +65,9 @@ func _ready() -> void:
 	_ensure_input_actions()
 	rng.seed = 19880830
 
+	dungeon = Dungeon.new()
 	arena = Arena.new()
 	add_child(arena)
-	_build_world_loot()
 
 	enemy_container = Node2D.new()
 	enemy_container.name = "Enemies"
@@ -87,6 +94,7 @@ func _ready() -> void:
 	player.died.connect(_on_player_died)
 	add_child(player)
 	_build_companion()
+	_build_fade_overlay()
 
 	hud = RoguelikeHUD.new()
 	hud.character_selected.connect(_select_character)
@@ -95,15 +103,14 @@ func _ready() -> void:
 	hud.upgrade_chosen.connect(_apply_upgrade)
 	add_child(hud)
 	hud.build(characters)
-	hud.configure_minimap(player, arena.get_play_area())
 	_build_concept_gallery()
-	_spawn_wave(6)
+	_load_room("start", "")
 	hud.set_upgrade_enabled(false)
 	player.set_input_enabled(true)
 	hud.set_default_status()
 	_mark_hud_dirty()
 	_refresh_hud()
-	hud.show_toast("地牢甦醒 — 擊退暗影守衛")
+	hud.show_toast("擊退守衛後，走進發光的門探索地牢")
 	_build_mobile_controls()
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--capture-frame="):
@@ -140,10 +147,12 @@ func _process(delta: float) -> void:
 	if not get_tree().paused:
 		run_time += delta
 	skill_cooldown = maxf(0.0, skill_cooldown - delta)
+	door_cooldown = maxf(0.0, door_cooldown - delta)
+	locked_door_toast_timer = maxf(0.0, locked_door_toast_timer - delta)
 	player.set_movement_bounds(arena.get_play_area())
 	_update_companion(delta)
 	_update_world_loot()
-	if not game_over and not paused_by_user and not awaiting_upgrade:
+	if not game_over and not paused_by_user and not transition_busy:
 		if Input.is_action_just_pressed("skill"):
 			_cast_skill()
 		companion_attack_timer -= delta
@@ -151,18 +160,14 @@ func _process(delta: float) -> void:
 			companion_attack_timer = RoguelikeCatalog.COMPANION_ATTACK_INTERVAL
 			_companion_attack()
 
-	if game_over or paused_by_user or awaiting_upgrade:
+	if game_over or paused_by_user or transition_busy:
 		_refresh_hud()
 		return
 
 	_apply_contact_damage(delta)
-	if enemy_container.get_child_count() == 0:
-		if wave >= RoguelikeCatalog.MAX_WAVE:
-			_finish_run()
-		else:
-			_begin_upgrade_break()
-	else:
-		wave_timer = 0.0
+	if is_instance_valid(dungeon) and not dungeon.is_cleared(dungeon.current_id) and enemy_container.get_child_count() == 0:
+		_on_room_cleared()
+	_check_room_doors()
 	_refresh_hud()
 
 
@@ -224,10 +229,17 @@ func _hud_state() -> Dictionary:
 		"paused_by_user": paused_by_user,
 		"awaiting_upgrade": awaiting_upgrade,
 		"upgrade_claimed": upgrade_claimed,
+		"upgrades_picked": upgrades_picked,
 		"coins": coins,
 		"crystals": crystals,
 		"kills": kills,
 		"loot_collected": loot_collected,
+		"loot_total": dungeon.loot_total() if is_instance_valid(dungeon) else RoguelikeCatalog.WORLD_LOOT.size(),
+		"room_name": String(dungeon.current().get("name", "地牢")) if is_instance_valid(dungeon) else "地牢",
+		"room_kind": String(dungeon.current().get("kind", "combat")) if is_instance_valid(dungeon) else "combat",
+		"room_cleared": dungeon.is_cleared(dungeon.current_id) if is_instance_valid(dungeon) else false,
+		"rooms_visited": dungeon.visited_count() if is_instance_valid(dungeon) else 1,
+		"rooms_total": dungeon.room_count() if is_instance_valid(dungeon) else 1,
 		"enemy_count": enemy_container.get_child_count() if is_instance_valid(enemy_container) else 0,
 		"skill_cooldown": skill_cooldown,
 		"shield_points": shield_points,
@@ -255,9 +267,9 @@ func _refresh_hud() -> void:
 
 func _sync_touch_visibility() -> void:
 	if is_instance_valid(touch_gameplay_controls):
-		touch_gameplay_controls.visible = not game_over and not awaiting_upgrade and not paused_by_user
+		touch_gameplay_controls.visible = not game_over and not paused_by_user and not transition_busy
 	if is_instance_valid(touch_pause_button):
-		touch_pause_button.visible = not game_over and not awaiting_upgrade
+		touch_pause_button.visible = not game_over
 
 
 func _apply_contact_damage(delta: float) -> void:
@@ -274,6 +286,8 @@ func _select_character(index: int) -> void:
 	var old_position := player.global_position
 	player.configure(characters[selected_index])
 	player.set_movement_bounds(arena.get_play_area())
+	if dungeon != null:
+		player.set_open_exits(dungeon.open_directions())
 	player.global_position = old_position
 	_refresh_companion()
 	hud.show_toast("切換角色：%s" % characters[selected_index]["display_name"])
@@ -282,7 +296,7 @@ func _select_character(index: int) -> void:
 
 
 func _on_skill_button_pressed(index: int) -> void:
-	if game_over or awaiting_upgrade or paused_by_user:
+	if game_over or paused_by_user or transition_busy:
 		return
 	if index != selected_index:
 		_select_character(index)
@@ -419,23 +433,57 @@ func _companion_attack() -> void:
 		_spawn_floating_number(nearest.global_position + Vector2(0.0, -30.0), "-%d" % int(round(damage)), Color("#b8e5ff"))
 
 
-func _build_world_loot() -> void:
-	for index in range(RoguelikeCatalog.WORLD_LOOT.size()):
-		var data: Array = RoguelikeCatalog.WORLD_LOOT[index]
-		var texture := RoguelikeCatalog.load_texture(String(data[0]))
+func _build_fade_overlay() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "RoomFade"
+	layer.layer = 45
+	add_child(layer)
+	fade_rect = ColorRect.new()
+	fade_rect.name = "FadeRect"
+	fade_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fade_rect.color = Color(0.02, 0.01, 0.03, 1.0)
+	fade_rect.modulate.a = 0.0
+	fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(fade_rect)
+
+
+func _clear_world_loot() -> void:
+	for sprite in world_loot_sprites:
+		if is_instance_valid(sprite):
+			if sprite.get_parent() != null:
+				sprite.get_parent().remove_child(sprite)
+			sprite.queue_free()
+	world_loot_sprites.clear()
+
+
+func _spawn_room_loot() -> void:
+	_clear_world_loot()
+	if not is_instance_valid(dungeon):
+		return
+	var loot_items: Array = dungeon.current().get("loot", [])
+	var bounds := arena.get_play_area()
+	for index in range(loot_items.size()):
+		if dungeon.is_loot_collected(dungeon.current_id, index):
+			continue
+		var item: Dictionary = loot_items[index]
+		var kind := String(item.get("kind", "gold"))
+		var texture := RoguelikeCatalog.loot_texture(kind)
 		if texture == null:
 			continue
 		var sprite := Sprite2D.new()
-		sprite.name = "GeneratedWorldLoot%d" % index
+		sprite.name = "RoomLoot%d" % index
 		sprite.texture = texture
 		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		sprite.position = data[1]
+		var normalized: Vector2 = item.get("pos", Vector2(0.5, 0.5))
+		sprite.position = bounds.position + bounds.size * normalized
 		sprite.z_index = 6
-		var uniform_scale := float(data[2]) / float(texture.get_height())
+		var uniform_scale := RoguelikeCatalog.loot_height(kind) / float(texture.get_height())
 		sprite.scale = Vector2(uniform_scale, uniform_scale)
 		sprite.set_meta("base_y", sprite.position.y)
 		sprite.set_meta("phase", float(index) * 2.1)
-		sprite.set_meta("kind", String(RoguelikeCatalog.WORLD_LOOT_KINDS[clampi(index, 0, RoguelikeCatalog.WORLD_LOOT_KINDS.size() - 1)]))
+		sprite.set_meta("kind", kind)
+		sprite.set_meta("loot_index", index)
+		sprite.set_meta("room_id", dungeon.current_id)
 		sprite.set_meta("collected", false)
 		add_child(sprite)
 		world_loot_sprites.append(sprite)
@@ -455,6 +503,7 @@ func _update_world_loot() -> void:
 		var kind := String(sprite.get_meta("kind", "gold"))
 		sprite.visible = false
 		sprite.set_meta("collected", true)
+		dungeon.mark_loot_collected(String(sprite.get_meta("room_id", dungeon.current_id)), int(sprite.get_meta("loot_index", 0)))
 		loot_collected += 1
 		var reward: Dictionary = RoguelikeCatalog.loot_reward(kind)
 		coins += int(reward["coins"])
@@ -464,22 +513,13 @@ func _update_world_loot() -> void:
 		_mark_hud_dirty()
 
 
-func _reset_world_loot() -> void:
-	loot_collected = 0
-	for sprite in world_loot_sprites:
-		if not is_instance_valid(sprite):
-			continue
-		sprite.visible = true
-		sprite.set_meta("collected", false)
-
-
-func _spawn_wave(amount: int) -> void:
-	for child in enemy_container.get_children():
-		child.queue_free()
+func _spawn_room_enemies(amount: int, boss_room: bool, threat: int) -> void:
+	if not is_instance_valid(enemy_container):
+		return
+	_free_node_children(enemy_container)
 	for slot in range(amount):
 		var enemy := Enemy.new()
-		var boss_wave := wave >= RoguelikeCatalog.MAX_WAVE
-		enemy.setup(slot + wave, player, arena.get_play_area(), boss_wave and slot == 0)
+		enemy.setup(slot + threat, player, arena.get_play_area(), boss_room and slot == 0)
 		enemy.position = _find_spawn_position(slot, amount)
 		enemy.defeated.connect(_on_enemy_defeated)
 		enemy.attack_requested.connect(_on_enemy_attack_requested)
@@ -499,7 +539,7 @@ func _find_spawn_position(slot: int, amount: int) -> Vector2:
 
 
 func _on_player_attack(origin: Vector2, direction: Vector2, damage: float, reach: float) -> void:
-	if game_over or paused_by_user or awaiting_upgrade:
+	if game_over or paused_by_user or transition_busy:
 		return
 	_spawn_attack_effect_for_character(String(characters[selected_index]["id"]), origin - direction * 18.0, direction, reach)
 	var hit_count := 0
@@ -516,7 +556,7 @@ func _on_player_attack(origin: Vector2, direction: Vector2, damage: float, reach
 
 
 func _cast_skill() -> void:
-	if game_over or paused_by_user or awaiting_upgrade:
+	if game_over or paused_by_user or transition_busy:
 		return
 	if skill_cooldown > 0.0:
 		hud.show_toast("技能冷卻中 %.1f 秒" % skill_cooldown)
@@ -553,7 +593,7 @@ func _spawn_attack_effect_for_character(character_id: String, origin: Vector2, d
 
 
 func _on_enemy_attack_requested(origin: Vector2, _direction: Vector2, damage: float, variant: int) -> void:
-	if game_over or paused_by_user or awaiting_upgrade or not is_instance_valid(projectile_container):
+	if game_over or paused_by_user or transition_busy or not is_instance_valid(projectile_container):
 		return
 	var projectile := EnemyProjectile.new()
 	projectile.setup(origin, player, variant, damage)
@@ -562,7 +602,7 @@ func _on_enemy_attack_requested(origin: Vector2, _direction: Vector2, damage: fl
 
 
 func _on_enemy_projectile_hit(damage: float, impact_position: Vector2, variant: int) -> void:
-	if game_over or paused_by_user or awaiting_upgrade:
+	if game_over or paused_by_user or transition_busy:
 		return
 	var absorbed := minf(shield_points, damage)
 	shield_points -= absorbed
@@ -580,11 +620,7 @@ func _on_enemy_projectile_hit(damage: float, impact_position: Vector2, variant: 
 
 
 func _clear_enemy_projectiles() -> void:
-	if not is_instance_valid(projectile_container):
-		return
-	for projectile in projectile_container.get_children():
-		if is_instance_valid(projectile):
-			projectile.queue_free()
+	_free_node_children(projectile_container)
 
 
 func _spawn_floating_number(world_position: Vector2, message: String, color: Color) -> void:
@@ -646,20 +682,20 @@ func _restart_run() -> void:
 	shield_points = 0.0
 	inventory_charges = RoguelikeCatalog.starting_inventory_charges()
 	upgrade_claimed = false
+	upgrades_picked = 0
 	hud.set_upgrade_enabled(false)
 	hud.set_run_state_emblem(false, false)
-	_reset_world_loot()
+	dungeon.reset()
 	player.set_input_enabled(true)
-	player.global_position = arena.get_play_area().get_center()
 	player.restore_full_health()
-	_spawn_wave(6)
+	_load_room("start", "")
 	hud.set_default_status()
-	hud.show_toast("新的冒險開始")
+	hud.show_toast("新的冒險開始 — 走進大門探索地牢")
 	_mark_hud_dirty()
 
 
 func _apply_upgrade(kind: String) -> void:
-	if upgrade_claimed or game_over or not awaiting_upgrade:
+	if not awaiting_upgrade or game_over or upgrades_picked >= Dungeon.MAX_UPGRADES:
 		return
 	var data: Dictionary = characters[selected_index].duplicate()
 	match kind:
@@ -676,31 +712,155 @@ func _apply_upgrade(kind: String) -> void:
 	var current_position := player.global_position
 	player.configure(data)
 	player.set_movement_bounds(arena.get_play_area())
+	if dungeon != null:
+		player.set_open_exits(dungeon.open_directions())
 	player.global_position = current_position
+	upgrades_picked += 1
 	upgrade_claimed = true
 	awaiting_upgrade = false
-	wave += 1
 	companion_attack_timer = 0.8
-	player.set_input_enabled(true)
 	hud.set_upgrade_enabled(false)
-	_spawn_wave(5 if wave >= RoguelikeCatalog.MAX_WAVE else 4 + wave * 2)
 	hud.set_default_status()
-	hud.show_toast("第 %d 波暗影來襲" % wave)
 	_mark_hud_dirty()
 
 
-func _begin_upgrade_break() -> void:
-	if awaiting_upgrade or game_over or run_won:
+func _offer_upgrade(reason: String) -> void:
+	if game_over or run_won or awaiting_upgrade:
+		return
+	if upgrades_picked >= Dungeon.MAX_UPGRADES:
 		return
 	awaiting_upgrade = true
 	upgrade_claimed = false
-	wave_timer = 0.0
-	_clear_enemy_projectiles()
-	player.set_input_enabled(false)
 	hud.set_upgrade_enabled(true)
-	hud.set_status("房間已清除\n選擇下方強化後繼續", Color("#f0c878"))
-	hud.show_toast("房間已清除 — 選擇本波強化")
+	hud.set_status("選擇下方強化，或走進大門繼續", Color("#f0c878"))
+	hud.show_toast(reason)
 	_mark_hud_dirty()
+
+
+func _on_room_cleared() -> void:
+	if not is_instance_valid(dungeon) or dungeon.is_cleared(dungeon.current_id):
+		return
+	dungeon.mark_cleared()
+	_clear_enemy_projectiles()
+	_refresh_room_presentation()
+	var room: Dictionary = dungeon.current()
+	var kind := String(room.get("kind", "combat"))
+	if kind == "boss":
+		_finish_run()
+		return
+	wave = maxi(wave, upgrades_picked + 1)
+	hud.show_toast("大門開啟 — 走進門廊前往下一間")
+	if bool(room.get("upgrade", false)):
+		_offer_upgrade("房間已清除 — 可選強化，或走進大門")
+	_mark_hud_dirty()
+
+
+func _load_room(room_id: String, from_direction: String) -> void:
+	if not is_instance_valid(dungeon):
+		return
+	dungeon.visit(room_id)
+	var room: Dictionary = dungeon.current()
+	_clear_enemy_projectiles()
+	_clear_combat_effects()
+	player.set_movement_bounds(arena.get_play_area())
+	player.global_position = arena.get_entry_position(from_direction)
+	if is_instance_valid(companion_anchor):
+		companion_anchor.global_position = player.global_position + RoguelikeCatalog.companion_offset(selected_index)
+	var already_cleared: bool = dungeon.is_cleared(room_id)
+	var enemy_count := int(room.get("enemies", 0))
+	if already_cleared or enemy_count <= 0:
+		_free_node_children(enemy_container)
+		if enemy_count <= 0:
+			dungeon.mark_cleared()
+	else:
+		_spawn_room_enemies(enemy_count, bool(room.get("boss", false)), int(room.get("threat", 1)))
+	_spawn_room_loot()
+	_refresh_room_presentation()
+	door_cooldown = 0.55
+	arena.set_highlighted_door("")
+	if String(room.get("kind", "")) == "shrine" and upgrades_picked < Dungeon.MAX_UPGRADES:
+		_offer_upgrade("月光神龕：選擇一項強化")
+	elif String(room.get("kind", "")) == "treasure":
+		hud.show_toast("藏寶庫 — 拾取散落的地牢寶物")
+	elif String(room.get("kind", "")) == "boss":
+		hud.show_toast("暗影君王佔據了王座之間")
+	else:
+		hud.show_toast("進入%s" % String(room.get("name", "地牢")))
+	_mark_hud_dirty()
+	_refresh_hud()
+
+
+func _refresh_room_presentation() -> void:
+	if not is_instance_valid(dungeon) or not is_instance_valid(arena):
+		return
+	var states: Dictionary = dungeon.door_states()
+	arena.present(dungeon.current(), states)
+	player.set_open_exits(dungeon.open_directions())
+	if is_instance_valid(hud):
+		hud.configure_minimap(player, arena.get_play_area(), dungeon)
+
+
+func _check_room_doors() -> void:
+	if not is_instance_valid(dungeon) or not is_instance_valid(player) or not is_instance_valid(arena):
+		return
+	if door_cooldown > 0.0:
+		return
+	var states: Dictionary = dungeon.door_states()
+	var nearest_dir := ""
+	for direction in states.keys():
+		var door_rect := arena.get_door_rect(String(direction))
+		if door_rect.has_point(player.global_position):
+			nearest_dir = String(direction)
+			break
+	arena.set_highlighted_door(nearest_dir)
+	if nearest_dir.is_empty():
+		return
+	var state: Dictionary = states[nearest_dir]
+	if bool(state.get("open", false)):
+		_request_room_transition(String(state.get("dest", "")), nearest_dir)
+	elif locked_door_toast_timer <= 0.0:
+		locked_door_toast_timer = 1.6
+		hud.show_toast("大門上鎖 — 先擊敗此房敵人")
+
+
+func _request_room_transition(dest_id: String, used_direction: String) -> void:
+	if dest_id.is_empty() or transition_busy or game_over:
+		return
+	transition_busy = true
+	awaiting_upgrade = false
+	hud.set_upgrade_enabled(false)
+	hud.set_default_status()
+	_transition_to_room(dest_id, used_direction)
+
+
+func _transition_to_room(dest_id: String, used_direction: String) -> void:
+	player.set_input_enabled(false)
+	if is_instance_valid(fade_rect):
+		var fade_out := create_tween()
+		fade_out.tween_property(fade_rect, "modulate:a", 1.0, 0.16)
+		await fade_out.finished
+	_load_room(dest_id, Dungeon.opposite(used_direction))
+	if is_instance_valid(fade_rect):
+		var fade_in := create_tween()
+		fade_in.tween_property(fade_rect, "modulate:a", 0.0, 0.20)
+		await fade_in.finished
+	if not game_over:
+		player.set_input_enabled(not paused_by_user)
+	transition_busy = false
+
+
+func _clear_combat_effects() -> void:
+	_free_node_children(effect_container)
+
+
+func _free_node_children(node: Node) -> void:
+	if not is_instance_valid(node):
+		return
+	for child in node.get_children():
+		if not is_instance_valid(child):
+			continue
+		node.remove_child(child)
+		child.queue_free()
 
 
 func _finish_run() -> void:
@@ -720,7 +880,7 @@ func _finish_run() -> void:
 
 
 func _toggle_pause() -> void:
-	if game_over or awaiting_upgrade:
+	if game_over or transition_busy:
 		return
 	paused_by_user = not paused_by_user
 	if paused_by_user:
@@ -736,7 +896,7 @@ func _toggle_pause() -> void:
 
 
 func _use_inventory_item(index: int) -> void:
-	if index < 0 or index >= inventory_charges.size() or game_over or awaiting_upgrade or paused_by_user:
+	if index < 0 or index >= inventory_charges.size() or game_over or paused_by_user or transition_busy:
 		return
 	if inventory_charges[index] <= 0:
 		hud.show_toast("這個道具已用完")
@@ -858,17 +1018,17 @@ func _set_virtual_direction(direction_name: String, pressed: bool) -> void:
 
 
 func _touch_attack() -> void:
-	if is_instance_valid(player) and not game_over and not awaiting_upgrade and not paused_by_user:
+	if is_instance_valid(player) and not game_over and not paused_by_user and not transition_busy:
 		player.perform_attack()
 
 
 func _touch_skill() -> void:
-	if is_instance_valid(player) and not game_over and not awaiting_upgrade and not paused_by_user:
+	if is_instance_valid(player) and not game_over and not paused_by_user and not transition_busy:
 		_cast_skill()
 
 
 func _touch_dash() -> void:
-	if is_instance_valid(player) and not game_over and not awaiting_upgrade and not paused_by_user:
+	if is_instance_valid(player) and not game_over and not paused_by_user and not transition_busy:
 		player.perform_dash()
 
 

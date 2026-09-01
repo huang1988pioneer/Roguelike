@@ -5,12 +5,22 @@ class_name RoguelikeArena
 ## pre-rendered room supplies the stone, moss, props, light, and depth.  The
 ## procedural drawing path remains as a fallback if the texture is unavailable.
 
-const DUNGEON_BACKGROUND: Texture2D = preload("res://assets/runtime/environment/dungeon-room-v2.png")
+const DUNGEON_HALL: Texture2D = preload("res://assets/runtime/environment/dungeon-room-v2.png")
+const DUNGEON_VAULT: Texture2D = preload("res://assets/runtime/environment/dungeon-room-v1.png")
+const DUNGEON_BACKGROUND: Texture2D = DUNGEON_HALL
 
 var arena_size := Vector2(1536.0, 1024.0)
 var play_area := Rect2(294.0, 54.0, 900.0, 612.0)
+var room_title := "入口大廳"
+var room_tint := Color.WHITE
+var overlay_color := Color(0.04, 0.03, 0.02, 0.08)
+var door_states: Dictionary = {}
+var highlighted_door := ""
+var _room_texture: Texture2D = DUNGEON_HALL
 var _elapsed := 0.0
 var _redraw_clock := 0.0
+var _title_label: Label
+var _door_labels: Array[Label] = []
 
 const TILE_SIZE := 42.0
 const FLOOR_A := Color("#181a19")
@@ -33,34 +43,131 @@ func _process(delta: float) -> void:
 		_update_layout(viewport_size)
 		queue_redraw()
 		return
-	# The production dungeon texture is static.  Only the procedural fallback
-	# needs a low-rate redraw for torch flicker.
-	if DUNGEON_BACKGROUND == null:
-		_redraw_clock += delta
-		if _redraw_clock >= 1.0 / 24.0:
-			_redraw_clock = 0.0
+	# Door glow and the procedural fallback both need a low-rate redraw.
+	_redraw_clock += delta
+	if _redraw_clock >= 1.0 / 18.0:
+		_redraw_clock = 0.0
+		if not door_states.is_empty() or _room_texture == null:
 			queue_redraw()
 
 func _update_layout(viewport_size: Vector2) -> void:
 	arena_size = viewport_size
 	var scale_factor := viewport_size / Vector2(1536.0, 1024.0)
 	play_area = Rect2(Vector2(294.0, 54.0) * scale_factor, Vector2(900.0, 612.0) * scale_factor)
+	if not door_states.is_empty():
+		_sync_room_labels()
 
 func get_play_area() -> Rect2:
 	return play_area
 
+
+func present(room: Dictionary, states: Dictionary) -> void:
+	room_title = String(room.get("name", "地牢"))
+	room_tint = room.get("tint", Color.WHITE)
+	overlay_color = room.get("overlay", Color(0.04, 0.03, 0.02, 0.08))
+	_room_texture = DUNGEON_VAULT if String(room.get("art", "hall")) == "vault" else DUNGEON_HALL
+	door_states = states
+	_sync_room_labels()
+	queue_redraw()
+
+
+func set_highlighted_door(direction: String) -> void:
+	if highlighted_door == direction:
+		return
+	highlighted_door = direction
+	queue_redraw()
+
+
+func get_door_rect(direction: String) -> Rect2:
+	var center := play_area.get_center()
+	match direction:
+		"north":
+			return Rect2(Vector2(center.x - 58.0, play_area.position.y), Vector2(116.0, 54.0))
+		"south":
+			return Rect2(Vector2(center.x - 58.0, play_area.end.y - 54.0), Vector2(116.0, 54.0))
+		"east":
+			return Rect2(Vector2(play_area.end.x - 54.0, center.y - 58.0), Vector2(54.0, 116.0))
+		"west":
+			return Rect2(Vector2(play_area.position.x, center.y - 58.0), Vector2(54.0, 116.0))
+		_:
+			return Rect2()
+
+
+func get_entry_position(from_direction: String) -> Vector2:
+	var center := play_area.get_center()
+	var inset := 118.0
+	match from_direction:
+		"north":
+			return Vector2(center.x, play_area.position.y + inset)
+		"south":
+			return Vector2(center.x, play_area.end.y - inset)
+		"east":
+			return Vector2(play_area.end.x - inset, center.y)
+		"west":
+			return Vector2(play_area.position.x + inset, center.y)
+		_:
+			return center
+
+
+func _sync_room_labels() -> void:
+	if not is_instance_valid(_title_label):
+		_title_label = Label.new()
+		_title_label.name = "RoomTitle"
+		_title_label.size = Vector2(240.0, 24.0)
+		_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_title_label.add_theme_font_size_override("font_size", 15)
+		_title_label.add_theme_color_override("font_color", Color("#f0c878"))
+		_title_label.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.02, 0.92))
+		_title_label.add_theme_constant_override("outline_size", 4)
+		_title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_title_label.z_index = 4
+		add_child(_title_label)
+	_title_label.text = room_title
+	_title_label.position = play_area.position + Vector2(16.0, 8.0)
+	for label in _door_labels:
+		if is_instance_valid(label):
+			label.queue_free()
+	_door_labels.clear()
+	for direction in door_states.keys():
+		var state: Dictionary = door_states[direction]
+		var opened := bool(state.get("open", false))
+		var door_rect := get_door_rect(String(direction))
+		var label := Label.new()
+		label.text = ("%s" % ("進入" if opened else "上鎖")) + " · " + String(state.get("name", ""))
+		label.size = Vector2(150.0, 20.0)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.add_theme_font_size_override("font_size", 12)
+		label.add_theme_color_override("font_color", Color("#8ae9ff") if opened else Color("#c48a7a"))
+		label.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.02, 0.95))
+		label.add_theme_constant_override("outline_size", 3)
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.z_index = 5
+		match String(direction):
+			"north":
+				label.position = Vector2(door_rect.get_center().x - 75.0, door_rect.end.y + 2.0)
+			"south":
+				label.position = Vector2(door_rect.get_center().x - 75.0, door_rect.position.y - 22.0)
+			"east":
+				label.position = Vector2(door_rect.position.x - 154.0, door_rect.get_center().y - 10.0)
+			"west":
+				label.position = Vector2(door_rect.end.x + 4.0, door_rect.get_center().y - 10.0)
+		add_child(label)
+		_door_labels.append(label)
+
+
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, arena_size), Color("#070807"))
-	if DUNGEON_BACKGROUND != null:
-		draw_texture_rect(DUNGEON_BACKGROUND, play_area, false)
-		# A restrained grade joins the rendered room to the near-black HUD.
-		draw_rect(play_area, Color(0.02, 0.018, 0.012, 0.08), true)
+	if _room_texture != null:
+		draw_texture_rect(_room_texture, play_area, false, room_tint)
+		draw_rect(play_area, overlay_color, true)
 		draw_rect(play_area, Color(0.66, 0.42, 0.14, 0.72), false, 2.0)
+		_draw_doors()
 	else:
 		_draw_floor()
 		_draw_walls()
 		_draw_environment_props()
 		_draw_lighting()
+		_draw_doors()
 
 func _draw_floor() -> void:
 	draw_rect(play_area, Color("#111310"), true)
@@ -227,3 +334,59 @@ func _draw_lighting() -> void:
 	draw_rect(Rect2(Vector2(play_area.position.x - 8.0, 0.0), Vector2(8.0, arena_size.y)), Color(0.0, 0.0, 0.0, 0.62))
 	draw_rect(Rect2(Vector2(play_area.end.x, 0.0), Vector2(8.0, arena_size.y)), Color(0.0, 0.0, 0.0, 0.62))
 	draw_rect(play_area, Color("#a17432"), false, 2.0)
+
+
+func _draw_doors() -> void:
+	for direction in door_states.keys():
+		_draw_door(String(direction), door_states[direction] as Dictionary)
+
+
+func _draw_door(direction: String, state: Dictionary) -> void:
+	var opened := bool(state.get("open", false))
+	var door_rect := get_door_rect(direction)
+	var pulse := 0.55 + sin(_elapsed * 4.2) * 0.22
+	if highlighted_door == direction:
+		pulse = 0.82 + sin(_elapsed * 7.5) * 0.18
+	var frame := Color("#3a2a1c")
+	var inner := Color(0.08, 0.04, 0.05, 0.92)
+	var glow := Color(0.72, 0.18, 0.16, 0.16 + pulse * 0.08)
+	if opened:
+		frame = Color("#c8a05a")
+		inner = Color(0.08, 0.42, 0.58, 0.42 + pulse * 0.22)
+		glow = Color(0.35, 0.85, 1.0, 0.16 + pulse * 0.18)
+	draw_circle(door_rect.get_center(), 52.0 + pulse * 10.0, glow)
+	draw_rect(door_rect.grow(4.0), Color(0.02, 0.02, 0.02, 0.55), true)
+	draw_rect(door_rect.grow(2.0), frame, false, 3.0)
+	draw_rect(door_rect, inner, true)
+	draw_rect(door_rect, frame.lightened(0.18), false, 2.0)
+	var center := door_rect.get_center()
+	if opened:
+		draw_circle(center, 11.0 + pulse * 3.0, Color(0.85, 0.97, 1.0, 0.35 + pulse * 0.2))
+		draw_arc(center, 16.0 + pulse * 2.0, 0.0, TAU, 22, Color("#d9fbff"), 1.6)
+		var arrow := _door_arrow(direction, center, 18.0 + pulse * 4.0)
+		draw_colored_polygon(arrow, Color(0.78, 0.95, 1.0, 0.88))
+	else:
+		draw_line(door_rect.position + Vector2(8.0, 8.0), door_rect.end - Vector2(8.0, 8.0), Color("#9a4038"), 3.0)
+		draw_line(Vector2(door_rect.end.x - 8.0, door_rect.position.y + 8.0), Vector2(door_rect.position.x + 8.0, door_rect.end.y - 8.0), Color("#9a4038"), 3.0)
+		draw_circle(center, 7.0, Color("#5c201c"))
+		draw_arc(center, 8.0, 0.0, TAU, 16, Color("#c46a58"), 1.4)
+
+
+func _door_arrow(direction: String, center: Vector2, length: float) -> PackedVector2Array:
+	var tip := Vector2.RIGHT
+	match direction:
+		"north":
+			tip = Vector2.UP
+		"south":
+			tip = Vector2.DOWN
+		"west":
+			tip = Vector2.LEFT
+		_:
+			tip = Vector2.RIGHT
+	var side := tip.orthogonal()
+	return PackedVector2Array([
+		center + tip * length,
+		center - tip * length * 0.42 + side * 10.0,
+		center - tip * length * 0.18,
+		center - tip * length * 0.42 - side * 10.0
+	])

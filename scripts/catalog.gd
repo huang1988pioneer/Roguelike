@@ -63,6 +63,18 @@ const WORLD_LOOT := [
 	["res://assets/runtime/world/treasure-chest-v1.png", Vector2(860.0, 575.0), 126.0]
 ]
 const WORLD_LOOT_KINDS := ["gold", "crystal", "soul", "chest"]
+const LOOT_TEXTURE_PATHS := {
+	"gold": "res://assets/runtime/world/gold-loot.png",
+	"crystal": "res://assets/runtime/world/violet-orb.png",
+	"soul": "res://assets/runtime/world/blue-soul.png",
+	"chest": "res://assets/runtime/world/treasure-chest-v1.png"
+}
+const LOOT_DISPLAY_HEIGHTS := {
+	"gold": 78.0,
+	"crystal": 92.0,
+	"soul": 88.0,
+	"chest": 126.0
+}
 const INVENTORY_DESCRIPTIONS := [
 	"拾金袋：獲得 35 金幣",
 	"青晶碎片：獲得 18 紫晶",
@@ -244,6 +256,14 @@ static func skill_definition(character_id: String) -> Dictionary:
 				"damage_multiplier": 1.55,
 				"directions": cardinal
 			}
+
+
+static func loot_texture(kind: String) -> Texture2D:
+	return load_texture(String(LOOT_TEXTURE_PATHS.get(kind, LOOT_TEXTURE_PATHS["gold"])))
+
+
+static func loot_height(kind: String) -> float:
+	return float(LOOT_DISPLAY_HEIGHTS.get(kind, 78.0))
 
 
 static func loot_reward(kind: String) -> Dictionary:
