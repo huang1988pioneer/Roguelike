@@ -28,14 +28,18 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_elapsed += delta
-	_redraw_clock += delta
 	var viewport_size := get_viewport_rect().size
 	if viewport_size != arena_size and viewport_size.x > 0.0 and viewport_size.y > 0.0:
 		_update_layout(viewport_size)
 		queue_redraw()
-	elif _redraw_clock >= 1.0 / 24.0:
-		_redraw_clock = 0.0
-		queue_redraw()
+		return
+	# The production dungeon texture is static.  Only the procedural fallback
+	# needs a low-rate redraw for torch flicker.
+	if DUNGEON_BACKGROUND == null:
+		_redraw_clock += delta
+		if _redraw_clock >= 1.0 / 24.0:
+			_redraw_clock = 0.0
+			queue_redraw()
 
 func _update_layout(viewport_size: Vector2) -> void:
 	arena_size = viewport_size

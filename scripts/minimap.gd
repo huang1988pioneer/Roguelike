@@ -5,13 +5,20 @@ const GENERATED_MAP: Texture2D = preload("res://assets/runtime/ui/dungeon-minima
 
 var target: Node2D
 var world_bounds := Rect2(294.0, 54.0, 900.0, 612.0)
+var _last_marker := Vector2(-9999.0, -9999.0)
 
 func configure(new_target: Node2D, bounds: Rect2) -> void:
 	target = new_target
 	world_bounds = bounds
+	_last_marker = Vector2(-9999.0, -9999.0)
 	queue_redraw()
 
 func _process(_delta: float) -> void:
+	if not is_instance_valid(target):
+		return
+	if target.global_position.distance_squared_to(_last_marker) < 16.0:
+		return
+	_last_marker = target.global_position
 	queue_redraw()
 
 func _draw() -> void:

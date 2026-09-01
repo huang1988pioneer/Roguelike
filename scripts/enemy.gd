@@ -21,6 +21,8 @@ var is_boss := false
 var _art_sprite: Sprite2D
 var _art_base_scale := Vector2.ONE
 var _art_base_y := -22.0
+var _redraw_clock := 0.0
+var _last_health := -1.0
 
 const BODY_COLORS := [Color("#3b3834"), Color("#24352b"), Color("#282039")]
 const ACCENT_COLORS := [Color("#e3b769"), Color("#8dcc72"), Color("#b564ff")]
@@ -91,13 +93,15 @@ func _process(delta: float) -> void:
 				var attack_damage := 13.0 if is_boss else 7.0 + float(variant) * 2.5
 				attack_requested.emit(global_position + toward * 28.0, toward, attack_damage, variant)
 	var separation := Vector2.ZERO
-	for other in get_tree().get_nodes_in_group("roguelike_enemies"):
-		if other == self or not is_instance_valid(other):
+	var siblings := get_parent().get_children() if get_parent() != null else []
+	for other in siblings:
+		if other == self or not is_instance_valid(other) or not (other is RoguelikeEnemy):
 			continue
 		var away: Vector2 = global_position - other.global_position
+		var away_length := away.length()
 		var minimum_distance := radius + float(other.radius) + 10.0
-		if away.length_squared() > 0.01 and away.length() < minimum_distance:
-			separation += away.normalized() * (minimum_distance - away.length()) / minimum_distance
+		if away.length_squared() > 0.01 and away_length < minimum_distance:
+			separation += away / away_length * (minimum_distance - away_length) / minimum_distance
 	velocity += separation * 245.0
 	global_position += velocity * delta
 	global_position.x = clampf(global_position.x, movement_bounds.position.x + 36.0, movement_bounds.end.x - 36.0)
@@ -107,7 +111,11 @@ func _process(delta: float) -> void:
 		if absf(velocity.x) > 2.0:
 			_art_sprite.flip_h = velocity.x > 0.0
 		_art_sprite.modulate = Color.WHITE if hit_flash <= 0.0 else Color("#fff0dd")
-	queue_redraw()
+	_redraw_clock += delta
+	if hit_flash > 0.0 or health != _last_health or _redraw_clock >= 0.08:
+		_last_health = health
+		_redraw_clock = 0.0
+		queue_redraw()
 
 func hit(amount: float, direction: Vector2) -> bool:
 	if hit_cooldown > 0.0:

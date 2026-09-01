@@ -9,21 +9,6 @@ signal died
 const FRAME_SIZE := 64
 const SHEET_COLUMNS := 2
 const SHEET_ROWS := 2
-const HERO_TEXTURE_PATHS := {
-	"white": "res://assets/runtime/characters/white-hero.png",
-	"calico": "res://assets/runtime/characters/calico-hero.png",
-	"maid": "res://assets/runtime/characters/maid-hero.png"
-}
-const ACTION_SHEET_PATHS := {
-	"white": "res://assets/runtime/characters/white-action-sheet-v1.png",
-	"calico": "res://assets/runtime/characters/calico-action-sheet-v1.png",
-	"maid": "res://assets/runtime/characters/maid-action-sheet-v1.png"
-}
-const SPECIAL_SHEET_PATHS := {
-	"white": "res://assets/runtime/characters/white-special-sheet-v1.png",
-	"calico": "res://assets/runtime/characters/calico-special-sheet-v1.png",
-	"maid": "res://assets/runtime/characters/maid-special-sheet-v1.png"
-}
 
 var character_id := "calico"
 var display_name := "三花貓"
@@ -56,6 +41,7 @@ var _damage_invulnerability := 0.0
 var _facing := Vector2.DOWN
 var _configured := false
 var _elapsed := 0.0
+var _redraw_clock := 0.0
 var input_enabled := true
 var _virtual_move := Vector2.ZERO
 
@@ -166,50 +152,42 @@ func _build_animations() -> void:
 	if sprite_frames.has_animation("default"):
 		sprite_frames.remove_animation("default")
 	var animation_rates: Dictionary = {"idle": 6.0, "walk": 10.0, "attack": 12.0, "skill": 10.0, "hurt": 8.0, "dash": 12.0, "death": 5.0, "victory": 6.0}
-	var action_rows: Dictionary = {"idle": 0, "walk": 1, "attack": 2, "skill": 2, "hurt": 3}
-	var special_rows: Dictionary = {"dash": 0, "skill": 1, "death": 2, "victory": 3}
-	var action_sheet_path := String(ACTION_SHEET_PATHS.get(character_id, ""))
-	var action_sheet := load(action_sheet_path) as Texture2D if action_sheet_path != "" else null
-	_uses_generated_action_sheet = action_sheet != null and action_sheet.get_width() >= 4 and action_sheet.get_height() >= 4
-	var special_sheet_path := String(SPECIAL_SHEET_PATHS.get(character_id, ""))
-	var special_sheet := load(special_sheet_path) as Texture2D if special_sheet_path != "" else null
-	_uses_generated_special_sheet = special_sheet != null and special_sheet.get_width() >= 4 and special_sheet.get_height() >= 4
+	var action_sheet := RoguelikeCatalog.action_sheet(character_id)
+	var special_sheet := RoguelikeCatalog.special_sheet(character_id)
+	_uses_generated_action_sheet = RoguelikeSheetFrames.is_usable_sheet(action_sheet)
+	_uses_generated_special_sheet = RoguelikeSheetFrames.is_usable_sheet(special_sheet)
 	var scale_sheet = action_sheet if _uses_generated_action_sheet else special_sheet
 	if scale_sheet != null:
 		var frame_height := float(scale_sheet.get_height()) / 4.0
-		var target_height := 224.0
-		match character_id:
-			"white":
-				target_height = 218.0
-			"maid":
-				target_height = 242.0
+		var target_height := RoguelikeCatalog.display_height(character_id)
 		_action_base_scale = Vector2(target_height / frame_height, target_height / frame_height)
 		_sprite.scale = _action_base_scale
 		_sprite.position = Vector2(0.0, _action_base_y)
 	for animation_name in animation_rates:
-		sprite_frames.add_animation(animation_name)
-		sprite_frames.set_animation_speed(animation_name, animation_rates[animation_name])
-		sprite_frames.set_animation_loop(animation_name, animation_name == "idle" or animation_name == "walk")
 		var animation_key := String(animation_name)
-		if _uses_generated_special_sheet and special_rows.has(animation_key):
-			var frame_width := float(special_sheet.get_width()) / 4.0
-			var frame_height := float(special_sheet.get_height()) / 4.0
-			var row_index := int(special_rows.get(animation_key, 0))
-			for column in range(4):
-				var frame := AtlasTexture.new()
-				frame.atlas = special_sheet
-				frame.region = Rect2(float(column) * frame_width, float(row_index) * frame_height, frame_width, frame_height)
-				sprite_frames.add_frame(animation_name, frame)
+		var looping := animation_key == "idle" or animation_key == "walk"
+		if _uses_generated_special_sheet and RoguelikeSheetFrames.SPECIAL_ROWS.has(animation_key):
+			RoguelikeSheetFrames.add_grid_row(
+				sprite_frames,
+				animation_key,
+				special_sheet,
+				int(RoguelikeSheetFrames.SPECIAL_ROWS[animation_key]),
+				float(animation_rates[animation_name]),
+				looping
+			)
 		elif _uses_generated_action_sheet:
-			var frame_width := float(action_sheet.get_width()) / 4.0
-			var frame_height := float(action_sheet.get_height()) / 4.0
-			var row_index := int(action_rows.get(animation_key, 0))
-			for column in range(4):
-				var frame := AtlasTexture.new()
-				frame.atlas = action_sheet
-				frame.region = Rect2(float(column) * frame_width, float(row_index) * frame_height, frame_width, frame_height)
-				sprite_frames.add_frame(animation_name, frame)
+			RoguelikeSheetFrames.add_grid_row(
+				sprite_frames,
+				animation_key,
+				action_sheet,
+				int(RoguelikeSheetFrames.ACTION_ROWS.get(animation_key, 0)),
+				float(animation_rates[animation_name]),
+				looping
+			)
 		else:
+			sprite_frames.add_animation(animation_name)
+			sprite_frames.set_animation_speed(animation_name, animation_rates[animation_name])
+			sprite_frames.set_animation_loop(animation_name, looping)
 			var legacy_animation_name := String(animation_name)
 			if legacy_animation_name == "skill":
 				legacy_animation_name = "attack"
@@ -234,21 +212,13 @@ func _build_animations() -> void:
 	_build_high_detail_sprite()
 
 func _build_high_detail_sprite() -> void:
-	var path := String(HERO_TEXTURE_PATHS.get(character_id, HERO_TEXTURE_PATHS["calico"]))
-	var hero_texture := load(path) as Texture2D
+	var hero_texture := RoguelikeCatalog.hero_texture(character_id)
 	if hero_texture == null:
-		push_error("Missing high-detail character texture: %s" % path)
+		push_error("Missing high-detail character texture: %s" % character_id)
 		_sprite.visible = _uses_generated_action_sheet or _uses_generated_special_sheet
 		return
-	var target_height := 224.0
-	_hero_base_y = -25.0
-	match character_id:
-		"white":
-			target_height = 218.0
-			_hero_base_y = -22.0
-		"maid":
-			target_height = 242.0
-			_hero_base_y = -34.0
+	var target_height := RoguelikeCatalog.display_height(character_id)
+	_hero_base_y = RoguelikeCatalog.hero_base_y(character_id)
 	_hero_sprite = Sprite2D.new()
 	_hero_sprite.name = "HighDetailCharacter"
 	_hero_sprite.texture = hero_texture
@@ -305,7 +275,10 @@ func _physics_process(delta: float) -> void:
 	if _attack_time <= 0.0 and _action_lock_time <= 0.0 and not terminal_animation_active:
 		_set_animation(&"walk" if input_direction.length_squared() > 0.0 else &"idle")
 	_update_high_detail_pose(input_direction)
-	queue_redraw()
+	_redraw_clock += delta
+	if _attack_time > 0.0 or _dash_time > 0.0 or _redraw_clock >= 0.05:
+		_redraw_clock = 0.0
+		queue_redraw()
 
 func _update_high_detail_pose(input_direction: Vector2) -> void:
 	var moving := input_direction.length_squared() > 0.0
@@ -314,7 +287,7 @@ func _update_high_detail_pose(input_direction: Vector2) -> void:
 		var bob_speed := 10.0 if moving else 3.8
 		_sprite.position.y = _action_base_y + sin(_elapsed * bob_speed) * bob_amplitude
 		if absf(_facing.x) > 0.08:
-			var authored_facing_right := character_id != "white"
+			var authored_facing_right := RoguelikeCatalog.authored_facing_right(character_id)
 			_sprite.flip_h = (_facing.x < 0.0) if authored_facing_right else (_facing.x > 0.0)
 		if _dash_time > 0.0:
 			_sprite.rotation = lerpf(_sprite.rotation, _dash_direction.angle() + PI * 0.5, 0.35)
@@ -335,7 +308,7 @@ func _update_high_detail_pose(input_direction: Vector2) -> void:
 	_hero_sprite.position.y = _hero_base_y + sin(_elapsed * bob_speed) * bob_amplitude
 	if absf(_facing.x) > 0.08:
 		# White faces left; calico and maid face right in their production renders.
-		var authored_facing_right := character_id != "white"
+		var authored_facing_right := RoguelikeCatalog.authored_facing_right(character_id)
 		_hero_sprite.flip_h = (_facing.x < 0.0) if authored_facing_right else (_facing.x > 0.0)
 	if _dash_time > 0.0:
 		_hero_sprite.rotation = lerpf(_hero_sprite.rotation, _dash_direction.angle() + PI * 0.5, 0.35)
@@ -423,10 +396,11 @@ func _set_animation(animation_name: StringName) -> void:
 
 func _draw() -> void:
 	var accent := Color("#a24cff")
-	if character_id == "white":
-		accent = Color("#f0b64b")
-	elif character_id == "maid":
-		accent = Color("#55d9ff")
+	match character_id:
+		"white":
+			accent = Color("#f0b64b")
+		"maid":
+			accent = Color("#55d9ff")
 	var pulse := 1.0 + sin(_elapsed * 4.0) * 0.05
 	draw_circle(Vector2(0.0, 27.0), 34.0 * pulse, Color(accent.r, accent.g, accent.b, 0.08))
 	draw_arc(Vector2(0.0, 27.0), 29.0 * pulse, 0.0, TAU, 36, Color(accent.r, accent.g, accent.b, 0.50), 2.0)

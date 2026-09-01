@@ -110,7 +110,7 @@ func _build_viewer() -> void:
 	window.anchor_top = 0.035
 	window.anchor_right = 0.965
 	window.anchor_bottom = 0.965
-	window.add_theme_stylebox_override("panel", _panel_style(Color("#101827"), Color("#5272a8"), 2, 12))
+	window.add_theme_stylebox_override("panel", RoguelikeUIStyle.panel_style(Color("#101827"), Color("#5272a8"), 12, 2, false))
 	_root.add_child(window)
 
 	var margin := MarginContainer.new()
@@ -146,15 +146,15 @@ func _build_viewer() -> void:
 	_close_button.custom_minimum_size = Vector2(158.0, 30.0)
 	_close_button.focus_mode = Control.FOCUS_ALL
 	_close_button.add_theme_font_size_override("font_size", 13)
-	_close_button.add_theme_stylebox_override("normal", _panel_style(Color("#182642"), Color("#46658f"), 1, 6))
-	_close_button.add_theme_stylebox_override("hover", _panel_style(Color("#234267"), Color("#65e1ee"), 1, 6))
+	_close_button.add_theme_stylebox_override("normal", RoguelikeUIStyle.panel_style(Color("#182642"), Color("#46658f"), 6, 1, false))
+	_close_button.add_theme_stylebox_override("hover", RoguelikeUIStyle.panel_style(Color("#234267"), Color("#65e1ee"), 6, 1, false))
 	_close_button.pressed.connect(close_gallery)
 	header.add_child(_close_button)
 
 	var preview_frame := PanelContainer.new()
 	preview_frame.name = "PreviewFrame"
 	preview_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	preview_frame.add_theme_stylebox_override("panel", _panel_style(Color("#050912"), Color("#304b79"), 1, 8))
+	preview_frame.add_theme_stylebox_override("panel", RoguelikeUIStyle.panel_style(Color("#050912"), Color("#304b79"), 8, 1, false))
 	column.add_child(preview_frame)
 	_preview = TextureRect.new()
 	_preview.name = "Preview"
@@ -188,9 +188,9 @@ func _build_viewer() -> void:
 		board_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		board_button.focus_mode = Control.FOCUS_ALL
 		board_button.add_theme_font_size_override("font_size", 13)
-		board_button.add_theme_stylebox_override("normal", _panel_style(Color("#121d31"), Color("#344e7c"), 1, 5))
-		board_button.add_theme_stylebox_override("hover", _panel_style(Color("#203b5e"), Color("#65e1ee"), 1, 5))
-		board_button.add_theme_stylebox_override("pressed", _panel_style(Color("#3a2f1b"), Color("#f0b94b"), 1, 5))
+		board_button.add_theme_stylebox_override("normal", RoguelikeUIStyle.panel_style(Color("#121d31"), Color("#344e7c"), 5, 1, false))
+		board_button.add_theme_stylebox_override("hover", RoguelikeUIStyle.panel_style(Color("#203b5e"), Color("#65e1ee"), 5, 1, false))
+		board_button.add_theme_stylebox_override("pressed", RoguelikeUIStyle.panel_style(Color("#3a2f1b"), Color("#f0b94b"), 5, 1, false))
 		board_button.pressed.connect(_select_board.bind(index))
 		tabs.add_child(board_button)
 		_board_buttons.append(board_button)
@@ -216,13 +216,4 @@ func _select_board(index: int) -> void:
 	for button_index in range(_board_buttons.size()):
 		_board_buttons[button_index].modulate = Color.WHITE if button_index == _selected_index else Color("#8fa4c6")
 
-func _panel_style(background: Color, border: Color, width: int, radius: int) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = background
-	style.border_color = border
-	style.set_border_width_all(width)
-	style.corner_radius_top_left = radius
-	style.corner_radius_top_right = radius
-	style.corner_radius_bottom_left = radius
-	style.corner_radius_bottom_right = radius
-	return style
+
